@@ -2,16 +2,17 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
 import { afterLoginPath } from './lib/invite'
+import LandingPage from './pages/LandingPage'
+import Login from './pages/Login'
 
-// Each page is its own download, fetched when it is first opened.
+// The two pages above are small and are where most visits start, so they load right away.
+// Every other page is its own download, fetched when it is first opened.
 const loadDashboard = () => import('./pages/Dashboard')
 const loadBillDetail = () => import('./pages/BillDetail')
 const Register = lazy(() => import('./pages/Register'))
-const Login = lazy(() => import('./pages/Login'))
 const Dashboard = lazy(loadDashboard)
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
-const LandingPage = lazy(() => import('./pages/LandingPage'))
 const BillDetail = lazy(loadBillDetail)
 const JoinBill = lazy(() => import('./pages/JoinBill'))
 const Archive = lazy(() => import('./pages/Archive'))
