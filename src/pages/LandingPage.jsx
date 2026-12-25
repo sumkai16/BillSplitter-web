@@ -338,7 +338,7 @@ function Footer() {
 
             <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
 
-                <img src="/hlogo.png" alt="BillSplitter" className="h-8 w-auto" />
+                <img src="/hlogo.webp" width="447" height="120" loading="lazy" alt="Splitify" className="h-8 w-auto" />
 
                 <nav className="flex items-center gap-6 text-sm">
 

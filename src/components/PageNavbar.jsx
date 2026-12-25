@@ -14,7 +14,7 @@ const TONE_STYLES = {
 export function BrandLogo({ to = "/", className = "" }) {
   return (
     <Link to={to} className={`flex shrink-0 items-center group ${className}`}>
-      <img src="/hlogo.png" alt="Splitify" className="h-8 w-auto max-w-none object-contain sm:h-10 transition-transform duration-300 group-hover:scale-[1.02]" />
+      <img src="/hlogo.webp" width="447" height="120" alt="Splitify" className="h-8 w-auto max-w-none object-contain sm:h-10 transition-transform duration-300 group-hover:scale-[1.02]" />
     </Link>
   );
 }
