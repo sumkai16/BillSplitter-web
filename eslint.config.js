@@ -26,4 +26,10 @@ export default defineConfig([
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
     },
   },
+  {
+    files: ['e2e/**/*.js', 'playwright.config.js'],
+    languageOptions: { globals: globals.node },
+    // Playwright fixtures call a function named `use`, which is not a React Hook.
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
+  },
 ])

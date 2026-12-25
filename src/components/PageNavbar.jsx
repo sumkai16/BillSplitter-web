@@ -13,8 +13,8 @@ const TONE_STYLES = {
 
 export function BrandLogo({ to = "/", className = "" }) {
   return (
-    <Link to={to} className={`flex items-center outline-none border-none focus:outline-none focus:ring-0 group ${className}`}>
-      <img src="/hlogo.png" alt="Splitify" className="h-10 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.02]" />
+    <Link to={to} className={`flex shrink-0 items-center group ${className}`}>
+      <img src="/hlogo.png" alt="Splitify" className="h-8 w-auto max-w-none object-contain sm:h-10 transition-transform duration-300 group-hover:scale-[1.02]" />
     </Link>
   );
 }
@@ -29,7 +29,7 @@ export function NavbarLink({
   return (
     <Link
       to={to}
-      className={`relative inline-flex items-center justify-center rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all duration-200 ${TONE_STYLES[tone]} ${className}`}
+      className={`relative inline-flex items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold whitespace-nowrap max-[359px]:px-2 sm:px-4 transition-all duration-200 ${TONE_STYLES[tone]} ${className}`}
       {...props}
     >
       {children}
@@ -45,7 +45,7 @@ export function NavbarButton({
 }) {
   return (
     <button
-      className={`relative inline-flex items-center justify-center rounded-xl border px-4 py-2.5 text-sm font-semibold transition-all duration-200 ${TONE_STYLES[tone]} ${className}`}
+      className={`relative inline-flex items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold whitespace-nowrap max-[359px]:px-2 sm:px-4 transition-all duration-200 ${TONE_STYLES[tone]} ${className}`}
       {...props}
     >
       {children}
@@ -62,6 +62,7 @@ export default function PageNavbar({
   maxWidthClass = "max-w-6xl",
   className = "",
   innerClassName = "",
+  children,
 }) {
   const positionClass = fixed
     ? "fixed top-0 left-0 right-0"
@@ -74,12 +75,13 @@ export default function PageNavbar({
       className={`${positionClass} z-50 border-b border-slate-800/60 bg-slate-950/70 backdrop-blur-2xl ${className}`}
     >
       <div
-        className={`mx-auto flex min-h-20 ${maxWidthClass} items-center justify-between gap-4 px-6 py-3 sm:px-8 ${innerClassName}`}
+        className={`mx-auto flex min-h-16 ${maxWidthClass} items-center justify-between gap-3 px-4 py-3 sm:min-h-20 sm:gap-4 sm:px-8 ${innerClassName}`}
       >
         <div className="min-w-0 flex items-center gap-6">{left}</div>
         {center ? <div className="hidden min-w-0 items-center gap-6 md:flex">{center}</div> : <div className="flex-1" />} 
-        <div className="flex flex-wrap items-center justify-end gap-3">{right}</div>
+        <div className="flex shrink-0 items-center justify-end gap-2 sm:gap-3">{right}</div>
       </div>
+      {children}
     </header>
   );
 }

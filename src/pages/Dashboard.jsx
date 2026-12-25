@@ -23,6 +23,7 @@ import { useAuth } from "../context/AuthContext";
 import PageNavbar, { BrandLogo, NavbarButton } from "../components/PageNavbar";
 import UpgradeModal from "../components/UpgradeModal";
 import { useLimits } from "../hooks/useLimits";
+import ModalShell from "../components/ModalShell";
 import { supabase } from "../lib/supabase";
 
 const TOAST_STYLE = {
@@ -81,12 +82,12 @@ function StatCard({ icon: Icon, label, value, caption, accent = "emerald" }) {
 function SectionCard({ title, subtitle, action, children, className = "" }) {
   return (
     <section
-      className={`rounded-[30px] border border-slate-800/80 bg-slate-900/60 p-6 shadow-lg shadow-slate-950/30 backdrop-blur ${className}`}
+      className={`rounded-[30px] border border-slate-800/80 bg-slate-900/60 p-4 shadow-lg shadow-slate-950/30 backdrop-blur sm:p-6 ${className}`}
     >
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold text-white">{title}</h2>
-          {subtitle && <p className="mt-1 text-sm text-slate-400">{subtitle}</p>}
+          {subtitle && <p className="mt-1 hidden text-sm text-slate-400 sm:block">{subtitle}</p>}
         </div>
         {action}
       </div>
@@ -127,8 +128,8 @@ function BillUsageBar({ billsThisMonth, billLimit }) {
 function generateCode() {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
   return Array.from(
-    { length: 6 },
-    () => chars[Math.floor(Math.random() * chars.length)],
+    { length: 8 },
+    () => chars[crypto.getRandomValues(new Uint32Array(1))[0] % chars.length],
   ).join("");
 }
 
@@ -179,7 +180,6 @@ export default function Dashboard() {
           supabase
             .from("bills")
             .select("*")
-            .eq("host_id", user.id)
             .eq("status", "active")
             .order("created_at", { ascending: false }),
         ]);
@@ -318,15 +318,6 @@ export default function Dashboard() {
 
       if (billError) throw billError;
 
-      const { error: memberError } = await supabase.from("bill_members").insert({
-        bill_id: bill.id,
-        user_id: profile.id,
-        role: "host",
-        member_type: "registered",
-      });
-
-      if (memberError) throw memberError;
-
       toast.success("Bill created");
       setBills((prev) => [bill, ...prev]);
       setShowCreateBill(false);
@@ -397,27 +388,27 @@ export default function Dashboard() {
         }
       />
 
-      <main className="relative mx-auto max-w-6xl px-6 py-8">
+      <main className="relative mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8">
         {loading ? (
           <div className="flex min-h-[50vh] items-center justify-center">
             <div className="h-10 w-10 animate-spin rounded-full border-4 border-emerald-400 border-t-transparent" />
           </div>
         ) : (
           <>
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(340px,1fr)]">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(340px,1fr)]">
               <motion.section
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="overflow-hidden rounded-[34px] border border-emerald-500/15 bg-[radial-gradient(circle_at_top_left,_rgba(16,185,129,0.22),_transparent_34%),linear-gradient(135deg,rgba(15,23,42,0.94),rgba(10,14,31,0.96))] p-7 shadow-2xl shadow-black/35"
+                className="overflow-hidden rounded-[34px] border border-emerald-500/15 bg-[radial-gradient(circle_at_top_left,_rgba(16,185,129,0.22),_transparent_34%),linear-gradient(135deg,rgba(15,23,42,0.94),rgba(10,14,31,0.96))] p-5 shadow-2xl shadow-black/35 sm:p-7"
               >
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(280px,0.9fr)]">
                   <div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300">
+                    <div className="mb-6 hidden items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 sm:inline-flex">
                       <Sparkles className="h-3.5 w-3.5" />
                       Personal workspace
                     </div>
 
-                    <p className="mt-6 text-sm text-slate-300">Welcome back</p>
+                    <p className="text-sm text-slate-300">Welcome back</p>
                     <div className="mt-2 flex items-center gap-4">
                       <h1 className="text-4xl font-bold tracking-tight text-white">Hi, {firstName}</h1>
                       <motion.button
@@ -450,13 +441,19 @@ export default function Dashboard() {
                       </button>
                       <button
                         onClick={() => navigate("/archive")}
-                        className="rounded-2xl border border-slate-700/80 bg-slate-950/40 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-900/80"
+                        className="hidden rounded-2xl border border-slate-700/80 bg-slate-950/40 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-900/80 sm:block"
                       >
                         View Archive
                       </button>
+                      <button
+                        onClick={() => navigate("/join")}
+                        className="rounded-2xl border border-slate-700/80 bg-slate-950/40 px-5 py-3 text-sm font-semibold text-slate-200 transition hover:border-slate-600 hover:bg-slate-900/80"
+                      >
+                        Join a Bill
+                      </button>
                     </div>
 
-                    <div className="mt-7 flex flex-wrap gap-3">
+                    <div className="mt-7 hidden flex-wrap gap-3 sm:flex">
                       <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${badge.color}`}>
                         {badge.label}
                       </span>
@@ -473,7 +470,8 @@ export default function Dashboard() {
                     </div>
                   </div>
 
-                  <div className="grid gap-4">
+                  {/* Repeats what is further down the page, so it only shows where there is room beside the greeting. */}
+                  <div className="hidden gap-4 lg:grid">
                     <div className="rounded-[28px] border border-white/10 bg-slate-950/45 p-5 backdrop-blur">
                       <p className="text-xs uppercase tracking-[0.22em] text-slate-500">This month</p>
                       <div className="mt-5 grid grid-cols-2 gap-3">
@@ -516,6 +514,7 @@ export default function Dashboard() {
 
               <SectionCard
                 title="Account"
+                className="hidden xl:block"
                 subtitle="Your profile, plan, and identity details"
                 action={
                   <button
@@ -556,7 +555,7 @@ export default function Dashboard() {
               </SectionCard>
             </div>
 
-            <div className="mt-6 grid gap-4 md:grid-cols-3">
+            <div className="mt-6 hidden gap-4 md:grid md:grid-cols-3">
               <StatCard
                 icon={Receipt}
                 label="Active bills"
@@ -580,7 +579,7 @@ export default function Dashboard() {
               />
             </div>
 
-            <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]">
+            <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-6 sm:mt-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)]">
               <SectionCard
                 title="Active Bills"
                 subtitle="A cleaner view of the bills that still need attention"
@@ -602,6 +601,7 @@ export default function Dashboard() {
                     <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
                     <input
                       type="text"
+                      aria-label="Search bills by name"
                       placeholder="Search bills by name"
                       value={billSearch}
                       onChange={(event) => setBillSearch(event.target.value)}
@@ -610,6 +610,7 @@ export default function Dashboard() {
                   </div>
 
                   <select
+                    aria-label="Sort bills"
                     value={billSort}
                     onChange={(event) => setBillSort(event.target.value)}
                     className="cursor-pointer appearance-none rounded-2xl border border-slate-800 bg-slate-950 pl-4 pr-10 py-3 text-sm text-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 bg-[url('data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20viewBox%3D%220%200%24%2024%22%20fill%3D%22none%22%20stroke%3D%22%2394a3b8%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpolyline%20points%3D%226%209%2012%2015%2018%209%22%3E%3C%2Fpolyline%3E%3C%2Fsvg%3E')] bg-[length:16px_16px] bg-[right_12px_center] bg-no-repeat"
@@ -632,24 +633,23 @@ export default function Dashboard() {
                       <div
                         key={bill.id}
                         onClick={() => navigate(`/bills/${bill.id}`)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            navigate(`/bills/${bill.id}`);
-                          }
-                        }}
-                        role="button"
-                        tabIndex={0}
-                        className="group flex flex-col gap-4 rounded-3xl border border-slate-800/80 bg-slate-900/40 p-5 outline-none transition-all duration-300 hover:border-emerald-500/40 hover:bg-slate-900/80 hover:shadow-[0_0_20px_rgba(16,185,129,0.05)] focus-visible:ring-2 focus-visible:ring-emerald-500 sm:flex-row sm:items-start sm:justify-between"
+                        className="group flex cursor-pointer flex-col gap-4 rounded-3xl border border-slate-800/80 bg-slate-900/40 p-4 transition-all duration-300 sm:p-5 hover:border-emerald-500/40 hover:bg-slate-900/80 hover:shadow-[0_0_20px_rgba(16,185,129,0.05)] sm:flex-row sm:items-start sm:justify-between"
                       >
                         <div className="flex w-full flex-col">
                           <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-start">
                             <h3 className="text-lg font-bold tracking-tight text-white transition-colors group-hover:text-emerald-50">
-                              {bill.name}
+                              {/* Keyboard way in. The click itself is handled by the card. */}
+                              <button type="button" className="text-left [overflow-wrap:anywhere]">{bill.name}</button>
                             </h3>
                             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-bold uppercase tracking-widest text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.1)]">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                               {bill.status}
                             </span>
+                            {bill.host_id !== user.id && (
+                              <span className="rounded-full border border-slate-700 bg-slate-950/40 px-2.5 py-0.5 text-xs font-semibold text-slate-300">
+                                Shared with you
+                              </span>
+                            )}
                           </div>
 
                           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 lg:gap-x-8">
@@ -692,13 +692,13 @@ export default function Dashboard() {
                         </div>
 
                         <div className="flex w-full items-center justify-end gap-3 border-t border-slate-800/60 pt-4 sm:w-auto sm:border-0 sm:pt-0 sm:self-center">
-                          <button
+                          {bill.host_id === user.id && <button
                             onClick={(event) => handleArchiveBill(event, bill.id)}
                             className="rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-2.5 text-xs font-bold text-slate-400 transition hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-400 sm:px-3 sm:py-2"
                             title="Archive bill"
                           >
                             Archive
-                          </button>
+                          </button>}
                           <div className="flex items-center justify-center rounded-xl bg-slate-800/80 px-4 py-2.5 text-xs font-bold text-white transition group-hover:bg-emerald-500 group-hover:text-emerald-950 sm:px-3 sm:py-2">
                             Open <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
                           </div>
@@ -721,7 +721,7 @@ export default function Dashboard() {
                         className="flex w-full items-center justify-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-semibold text-amber-300 transition hover:bg-amber-500/15"
                       >
                         <Zap className="h-4 w-4" />
-                        Upgrade to Premium
+                        See Premium
                       </button>
                     </div>
                   ) : (
@@ -734,7 +734,7 @@ export default function Dashboard() {
                   )}
                 </SectionCard>
 
-                <SectionCard title="Quick Actions" subtitle="High-value shortcuts without extra noise">
+                <SectionCard className="hidden xl:block" title="Quick Actions" subtitle="High-value shortcuts without extra noise">
                   <div className="space-y-3">
                     <button
                       onClick={handleOpenCreateBill}
@@ -760,7 +760,7 @@ export default function Dashboard() {
                   </div>
                 </SectionCard>
 
-                <SectionCard title="Signed In As" subtitle="Current session summary">
+                <SectionCard className="hidden xl:block" title="Signed In As" subtitle="Current session summary">
                   <div className="rounded-[28px] border border-slate-800/80 bg-slate-950/65 p-5">
                     <p className="text-lg font-semibold text-white">{fullName}</p>
                     <p className="mt-1 text-sm text-slate-400">{profile?.email}</p>
@@ -773,12 +773,13 @@ export default function Dashboard() {
       </main>
 
       {showCreateBill && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.2 }}
-            className="w-full max-w-md rounded-3xl border border-slate-700 bg-slate-900 p-8 text-white shadow-2xl"
+          <ModalShell
+            label="Create New Bill"
+            className="p-5 sm:p-8"
+            onClose={() => {
+              setShowCreateBill(false);
+              resetCreateBillForm();
+            }}
           >
             <h2 className="mb-6 flex items-center gap-2 text-xl font-semibold">
               <Receipt className="h-5 w-5 text-emerald-400" />
@@ -841,16 +842,13 @@ export default function Dashboard() {
                 {billLoading ? "Creating..." : "Create Bill"}
               </motion.button>
             </div>
-          </motion.div>
-        </div>
+          </ModalShell>
       )}
 
       <UpgradeModal
         open={showUpgradeModal}
         onClose={() => setShowUpgradeModal(false)}
-        limitType="bills"
-        current={billsThisMonth}
-        limit={billLimit}
+        limitType={canCreateBill ? "none" : "bills"}
       />
     </div>
   );

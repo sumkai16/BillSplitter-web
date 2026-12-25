@@ -19,7 +19,6 @@ export default function Archive() {
             const { data, error } = await supabase
                 .from('bills')
                 .select('*')
-                .eq('host_id', user.id)
                 .eq('status', 'archived')
                 .order('created_at', { ascending: false });
 
@@ -118,7 +117,7 @@ export default function Archive() {
                                     <span className="text-xs px-2 py-1 rounded-full bg-gray-800 text-gray-400 font-medium">
                                         archived
                                     </span>
-                                    <button
+                                    {bill.host_id === user.id && <button
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             handleUnarchive(bill.id);
@@ -126,7 +125,7 @@ export default function Archive() {
                                         className="px-3 py-1.5 rounded-xl border border-slate-700 hover:border-emerald-500/40 text-slate-400 hover:text-emerald-400 text-xs font-medium transition"
                                     >
                                         Restore
-                                    </button>
+                                    </button>}
                                 </div>
                             </motion.div>
                         ))}

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, Lock, ArrowRight } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
+import { afterLoginPath } from "../lib/invite";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
 
 export default function Login() {
@@ -17,6 +18,7 @@ export default function Login() {
 
   const { signIn } = useAuth();
   const navigate = useNavigate();
+  const { search } = useLocation();
 
   const getEmailError = (value) => {
 
@@ -79,7 +81,7 @@ export default function Login() {
     try {
 
       await signIn(email, password);
-      navigate("/dashboard");
+      navigate(afterLoginPath(search));
 
     } catch {
 

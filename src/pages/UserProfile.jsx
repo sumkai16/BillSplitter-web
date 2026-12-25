@@ -124,7 +124,8 @@ export default function UserProfile() {
 
     setSaving(true);
     try {
-      if (form.email.trim() !== (profile.email ?? "")) {
+      const emailChanged = form.email.trim().toLowerCase() !== (profile.email ?? "");
+      if (emailChanged) {
         const { error: emailErrorUpdate } = await supabase.auth.updateUser({
           email: form.email.trim(),
         });
@@ -136,7 +137,6 @@ export default function UserProfile() {
         last_name: form.lastName.trim(),
         username: form.username.trim(),
         nickname: form.nickname.trim(),
-        email: form.email.trim(),
       };
 
       const { data, error } = await supabase
@@ -156,7 +156,11 @@ export default function UserProfile() {
         nickname: data?.nickname ?? "",
         email: data?.email ?? "",
       });
-      toast.success("Profile updated");
+      toast.success(
+        emailChanged
+          ? "Profile updated. Your email changes once you open the links we sent."
+          : "Profile updated",
+      );
     } catch {
       toast.error("Failed to update profile");
     } finally {
@@ -307,7 +311,7 @@ export default function UserProfile() {
                     onClick={handleLogout}
                     className="ml-auto rounded-2xl border border-slate-800 bg-slate-950/50 px-6 py-3 text-sm font-bold text-rose-400/80 transition-all hover:border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-400"
                   >
-                    Disconnect account
+                    Sign out
                   </motion.button>
                 </div>
               </motion.div>

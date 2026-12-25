@@ -1,46 +1,20 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "../lib/supabase";
-import { resolveEmailIdentity } from "../lib/memberIdentity";
+import { useAuth } from "../context/AuthContext";
+import { getGuestSession, saveGuestSession } from "../lib/guestSession";
 import { ArrowRight, Hash, Mail, User, LogIn, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
 
 //  Constants 
 
-const GUEST_SESSION_DURATION_MS = 6 * 60 * 60 * 1000; // 6 hours
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const TOAST_STYLE = {
     style: { background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }
 };
-
-//  Helpers 
-
-function buildGuestSession(guestId, billId, firstName, lastName, email) {
-    return {
-        guestId,
-        billId,
-        expiry: Date.now() + GUEST_SESSION_DURATION_MS,
-        name: `${firstName} ${lastName}`,
-        email,
-    };
-}
-
-function getStoredGuestSession() {
-    try {
-        const stored = localStorage.getItem('guest_session');
-        if (!stored) return null;
-        const session = JSON.parse(stored);
-        if (session.expiry > Date.now()) return session;
-        localStorage.removeItem('guest_session');
-        return null;
-    } catch {
-        localStorage.removeItem('guest_session');
-        return null;
-    }
-}
 
 //  Sub-components 
 
@@ -117,7 +91,7 @@ function StepIndicator({ current, total }) {
 }
 
 /** Inline banner shown when the email belongs to a registered account */
-function RegisteredEmailBanner() {
+function RegisteredEmailBanner({ code }) {
     return (
         <motion.div
             initial={{ opacity: 0, y: -8, scale: 0.96 }}
@@ -133,7 +107,7 @@ function RegisteredEmailBanner() {
                 This email is linked to a registered account. Please sign in to join this bill.
             </p>
             <Link
-                to="/login"
+                to={`/login?join=${encodeURIComponent(code)}`}
                 className="inline-flex items-center gap-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 px-5 py-2 rounded-lg text-sm font-semibold transition"
             >
                 <LogIn className="w-4 h-4" />
@@ -155,13 +129,15 @@ const stepVariants = {
 
 export default function JoinBill() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const [params] = useSearchParams();
 
     // Steps: 'code' → 'email' → 'name' (optional) → join
     const [step, setStep] = useState('code');
-    const [code, setCode] = useState('');
+    const [code, setCode] = useState((params.get('code') || '').toUpperCase());
     const [bill, setBill] = useState(null);
     const [email, setEmail] = useState('');
-    const [emailIdentity, setEmailIdentity] = useState(null); // result from resolveEmailIdentity
+    const [isRegistered, setIsRegistered] = useState(false); // the email has an account
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [loading, setLoading] = useState(false);
@@ -175,46 +151,23 @@ export default function JoinBill() {
 
         setLoading(true);
         try {
-            const { data: billData, error } = await supabase
-                .from('bills')
-                .select('id, name, status, host_id')
-                .eq('code', code.trim().toUpperCase())
-                .maybeSingle();
-
-            if (error) {
-                console.error('[handleCodeSubmit] supabase error:', error);
-                return toast.error('Something went wrong');
+            if (user) {
+                const { data: billId, error } = await supabase.rpc('join_bill', { p_code: code });
+                if (error) return toast.error(error.message);
+                navigate(`/bills/${billId}`);
+                return;
             }
 
-            if (!billData) return toast.error('Invalid invite code');
-            if (billData.status !== 'active') return toast.error('This bill is no longer active');
+            const { data: invite, error } = await supabase.rpc('check_invite', { p_code: code });
+            if (error) return toast.error(error.message);
 
-            setBill(billData);
-
-            // If guest already has a valid session, skip the remaining steps
-            const existingSession = getStoredGuestSession();
-            if (existingSession) {
-                const { data: memberRow } = await supabase
-                    .from('bill_members')
-                    .select('expires_at')
-                    .eq('guest_id', existingSession.guestId)
-                    .eq('bill_id', billData.id)
-                    .maybeSingle();
-
-                const isDbValid = memberRow && (
-                    !memberRow.expires_at ||
-                    new Date(memberRow.expires_at) > new Date()
-                );
-
-                if (isDbValid) {
-                    navigate(`/bills/${billData.id}?guest=${existingSession.guestId}`);
-                    return;
-                } else {
-                    localStorage.removeItem('guest_session');
-                    console.warn('[handleCodeSubmit] guest session expired in DB, clearing localStorage');
-                }
+            // A guest who is still signed in to this bill skips the remaining steps
+            if (getGuestSession()?.billId === invite.id) {
+                navigate(`/bills/${invite.id}`);
+                return;
             }
 
+            setBill(invite);
             setStep('email');
         } catch (err) {
             console.error('[handleCodeSubmit] unexpected error:', err);
@@ -232,29 +185,7 @@ export default function JoinBill() {
 
         setLoading(true);
         try {
-            const identity = await resolveEmailIdentity(email);
-            setEmailIdentity(identity);
-
-            if (identity.kind === 'profile') {
-                // Registered user → show inline banner (handled in render)
-                // We don't navigate away; the banner + "Go to Sign In" link appear in-place
-                return;
-            }
-
-            if (identity.kind === 'guest') {
-                // Known guest → auto-join using existing guest record
-                toast.success(`Welcome back, ${identity.guest.first_name}!`);
-                await joinBill({
-                    guestId: identity.guest.id,
-                    firstName: identity.guest.first_name,
-                    lastName: identity.guest.last_name,
-                    normalizedEmail: identity.normalizedEmail,
-                });
-                return;
-            }
-
-            // Brand-new email → ask for name
-            setStep('name');
+            await joinAsGuest();
         } catch (err) {
             console.error('[handleEmailSubmit] unexpected error:', err);
             toast.error('Something went wrong');
@@ -271,28 +202,7 @@ export default function JoinBill() {
 
         setLoading(true);
         try {
-            // Create the guest record
-            const { data: newGuest, error: guestError } = await supabase
-                .from('guests')
-                .insert({
-                    first_name: firstName.trim(),
-                    last_name: lastName.trim(),
-                    email: emailIdentity.normalizedEmail,
-                })
-                .select()
-                .single();
-
-            if (guestError) {
-                console.error('[handleNameSubmit] create guest error:', guestError);
-                throw guestError;
-            }
-
-            await joinBill({
-                guestId: newGuest.id,
-                firstName: firstName.trim(),
-                lastName: lastName.trim(),
-                normalizedEmail: emailIdentity.normalizedEmail,
-            });
+            await joinAsGuest();
         } catch (err) {
             console.error('[handleNameSubmit] unexpected error:', err);
             toast.error(err.message || 'Something went wrong');
@@ -301,56 +211,22 @@ export default function JoinBill() {
         }
     };
 
-    //  Shared – add guest to bill & navigate 
+    //  Shared – the server decides whether to ask for a name, a sign-in, or let them in
 
-    const joinBill = async ({ guestId, firstName, lastName, normalizedEmail }) => {
-        const expiresAt = new Date(Date.now() + GUEST_SESSION_DURATION_MS).toISOString();
+    const joinAsGuest = async () => {
+        const { data, error } = await supabase.rpc('join_as_guest', {
+            p_code: code,
+            p_email: email,
+            p_first_name: firstName || null,
+            p_last_name: lastName || null,
+        });
+        if (error) return toast.error(error.message);
+        if (data.status === 'registered') return setIsRegistered(true);
+        if (data.status === 'needs_name') return setStep('name');
 
-        // Check if already a member of this bill
-        const { data: existingMember, error: lookupError } = await supabase
-            .from('bill_members')
-            .select('id, expires_at')
-            .eq('bill_id', bill.id)
-            .eq('guest_id', guestId)
-            .maybeSingle();
-
-        if (lookupError) throw lookupError;
-
-        if (existingMember) {
-            // Refresh expiry
-            const { error: updateError } = await supabase
-                .from('bill_members')
-                .update({ expires_at: expiresAt })
-                .eq('id', existingMember.id);
-
-            if (updateError) {
-                console.error('[joinBill] update expires_at error:', updateError);
-                throw updateError;
-            }
-        } else {
-            // Insert new member row
-            const { error: memberError } = await supabase
-                .from('bill_members')
-                .insert({
-                    bill_id: bill.id,
-                    guest_id: guestId,
-                    role: 'member',
-                    member_type: 'guest',
-                    expires_at: expiresAt,
-                });
-
-            if (memberError) {
-                console.error('[joinBill] insert member error:', memberError);
-                throw memberError;
-            }
-        }
-
-        // Save local session
-        const session = buildGuestSession(guestId, bill.id, firstName, lastName, normalizedEmail);
-        localStorage.setItem('guest_session', JSON.stringify(session));
-
+        saveGuestSession({ billId: data.bill_id, token: data.token, expiresAt: data.expires_at });
         toast.success('Joined successfully!');
-        navigate(`/bills/${bill.id}?guest=${guestId}`);
+        navigate(`/bills/${data.bill_id}`);
     };
 
     //  Render 
@@ -405,7 +281,7 @@ export default function JoinBill() {
                             <div className="inline-flex items-center gap-2 bg-emerald-900/40 text-emerald-400 text-sm font-semibold px-4 py-2 rounded-full mb-4">
                                 📋 {bill?.name}
                             </div>
-                            <h1 className="text-2xl font-bold">Verify your email</h1>
+                            <h1 className="text-2xl font-bold">What's your email?</h1>
                             <p className="text-slate-400 mt-1 text-sm">
                                 We'll check if you've joined before
                             </p>
@@ -413,8 +289,8 @@ export default function JoinBill() {
 
                         <div className="space-y-4">
                             {/* Show registered-account banner if email belongs to a profile */}
-                            {emailIdentity?.kind === 'profile' ? (
-                                <RegisteredEmailBanner />
+                            {isRegistered ? (
+                                <RegisteredEmailBanner code={code} />
                             ) : (
                                 <>
                                     <div className="relative">
@@ -426,7 +302,7 @@ export default function JoinBill() {
                                             onChange={e => {
                                                 setEmail(e.target.value);
                                                 // Reset identity if user changes email after a "profile" hit
-                                                if (emailIdentity) setEmailIdentity(null);
+                                                setIsRegistered(false);
                                             }}
                                             onKeyDown={e => e.key === 'Enter' && handleEmailSubmit()}
                                             className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm transition"
@@ -435,7 +311,7 @@ export default function JoinBill() {
                                     <SubmitButton
                                         onClick={handleEmailSubmit}
                                         loading={loading}
-                                        loadingLabel="Verifying..."
+                                        loadingLabel="Checking..."
                                         label="Continue"
                                         icon={CheckCircle2}
                                     />
@@ -446,7 +322,7 @@ export default function JoinBill() {
                         <BackButton
                             onClick={() => {
                                 setStep('code');
-                                setEmailIdentity(null);
+                                setIsRegistered(false);
                                 setEmail('');
                             }}
                         />

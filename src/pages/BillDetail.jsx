@@ -2,9 +2,10 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import PageNavbar, { BrandLogo } from "../components/PageNavbar";
+import ModalShell from "../components/ModalShell";
 import UpgradeModal from "../components/UpgradeModal";
 import { useLimits } from "../hooks/useLimits";
-import { resolveBillMemberIdentityByEmail } from "../lib/memberIdentity";
+import { clearGuestSession, getGuestSession } from "../lib/guestSession";
 import { supabase } from "../lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -57,17 +58,16 @@ const EXPENSE_FORM_DEFAULT = {
 };
 
 const CATEGORIES = {
-  food: { label: "Food & Drink", icon: "🍔" },
-  transport: { label: "Transport", icon: "🚗" },
-  accommodation: { label: "Accommodation", icon: "🏨" },
-  activities: { label: "Activities", icon: "🎫" },
-  shopping: { label: "Shopping", icon: "🛍️" },
-  groceries: { label: "Groceries", icon: "🛒" },
-  other: { label: "Other", icon: "📝" },
+  food: { label: "Food & Drink", icon: "🍔", color: "#fb923c" },
+  transport: { label: "Transport", icon: "🚗", color: "#38bdf8" },
+  accommodation: { label: "Accommodation", icon: "🏨", color: "#a78bfa" },
+  activities: { label: "Activities", icon: "🎫", color: "#f472b6" },
+  shopping: { label: "Shopping", icon: "🛍️", color: "#facc15" },
+  groceries: { label: "Groceries", icon: "🛒", color: "#34d399" },
+  other: { label: "Other", icon: "📝", color: "#94a3b8" },
 };
 const GUEST_FORM_DEFAULT = { firstName: "", lastName: "", email: "" };
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MAX_STANDARD_MEMBERS = 3;
 
 //  Small reusable UI pieces
 
@@ -79,27 +79,6 @@ function Spinner() {
   );
 }
 
-function ModalShell({ children }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-4"
-    >
-      <motion.div
-        initial={{ opacity: 0, y: 40 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 40 }}
-        transition={{ type: "spring", damping: 25, stiffness: 300 }}
-        className="bg-slate-900 border border-slate-700/60 rounded-2xl w-full max-w-md p-6"
-      >
-        {children}
-      </motion.div>
-    </motion.div>
-  );
-}
-
 function ModalHeader({ title, onClose, children }) {
   return (
     <div className="flex items-center justify-between mb-5">
@@ -108,7 +87,8 @@ function ModalHeader({ title, onClose, children }) {
         {children}
         <button
           onClick={onClose}
-          className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-500"
+          aria-label="Close"
+          className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-500"
         >
           <X className="w-4 h-4" />
         </button>
@@ -396,7 +376,7 @@ function ExpenseFormFields({
         <select
           value={form.category}
           onChange={(e) => onChange({ ...form, category: e.target.value })}
-          className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500/50 text-sm appearance-none"
+          className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500/50 text-sm"
         >
           {Object.entries(CATEGORIES).map(([key, cat]) => (
             <option key={key} value={key}>{cat.icon} {cat.label}</option>
@@ -468,7 +448,6 @@ export default function BillDetail() {
 
   //  Bill & member
   const [bill, setBill] = useState(null);
-  const [profile, setProfile] = useState(null);
   const [members, setMembers] = useState([]);
   const [expenses, setExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -477,7 +456,6 @@ export default function BillDetail() {
   //  UI
   const [activeTab, setActiveTab] = useState("expenses");
   const [archiving, setArchiving] = useState(false);
-  const [, setGuestSession] = useState(null);
 
   //  Inline bill
   const [editingBillName, setEditingBillName] = useState(false);
@@ -515,78 +493,36 @@ export default function BillDetail() {
   // Limits
   const { canAddMember, memberLimit } = useLimits(user?.id, members.length);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
-  //  Guest session check
-  useEffect(() => {
-    const stored = localStorage.getItem("guest_session");
-    if (stored) {
-      const session = JSON.parse(stored);
-      if (session.expiry > Date.now()) {
-        setGuestSession(session);
-      } else {
-        localStorage.removeItem("guest_session");
-        navigate("/join");
-      }
-    } else if (!user) {
-      navigate("/login");
-    }
-  }, [navigate, user]);
-
-  useEffect(() => {
-    if (!user?.id) return;
-    const fetchProfile = async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, account_type")
-        .eq("id", user.id)
-        .single();
-      if (!error) setProfile(data);
-    };
-    fetchProfile();
-  }, [user?.id]);
-
   //  Fetch bill data
 
+  const userId = user?.id;
   const fetchBillData = useCallback(async () => {
-    const { data: billData, error: billError } = await supabase
-      .from("bills")
-      .select("*")
-      .eq("id", id)
-      .single();
-
-    if (billError) {
-      console.error("[fetchBillData] bill error:", billError);
-      toast.error("Bill not found");
-      navigate("/dashboard");
+    const guest = getGuestSession();
+    const token = guest?.billId === id ? guest.token : null;
+    if (!userId && !token) {
+      navigate(guest ? "/join" : "/login");
       return;
     }
 
-    const { data: memberData, error: memberError } = await supabase
-      .from("bill_members")
-      .select(
-        `id, role, member_type, user_id, guest_id,
-                profiles:user_id (first_name, last_name, email, username),
-                guests:guest_id (first_name, last_name, email)`,
-      )
-      .eq("bill_id", id);
+    const { data, error } = await supabase.rpc("get_bill", {
+      p_bill: id,
+      p_token: token,
+    });
 
-    if (memberError)
-      console.error("[fetchBillData] member error:", memberError);
+    if (error || !data) {
+      if (error) console.error("[fetchBillData]", error);
+      else if (token) clearGuestSession(); // removed from the bill, or expired
+      toast.error("Bill not found");
+      navigate(userId ? "/dashboard" : "/join");
+      return;
+    }
 
-    const { data: expenseData, error: expenseError } = await supabase
-      .from("expenses")
-      .select("*, expense_splits(*)")
-      .eq("bill_id", id)
-      .order("created_at", { ascending: false });
-
-    if (expenseError)
-      console.error("[fetchBillData] expense error:", expenseError);
-
-    setBill(billData);
-    setIsHost(billData.host_id === user?.id);
-    setMembers(memberData || []);
-    setExpenses(expenseData || []);
+    setBill(data.bill);
+    setIsHost(data.bill.host_id === userId);
+    setMembers(data.members);
+    setExpenses(data.expenses);
     setLoading(false);
-  }, [id, user, navigate]);
+  }, [id, userId, navigate]);
 
   useEffect(() => {
     fetchBillData();
@@ -602,11 +538,7 @@ export default function BillDetail() {
     const timeout = setTimeout(async () => {
       setSearching(true);
       const { data, error } = await supabase
-        .from("profiles")
-        .select("id, first_name, last_name, email, username")
-        .ilike("username", `%${searchQuery}%`)
-        .neq("id", user.id)
-        .limit(5);
+        .rpc("search_users", { p_query: searchQuery });
 
       if (error) console.error("[memberSearch] error:", error);
 
@@ -661,10 +593,6 @@ export default function BillDetail() {
     return getMemberName(member);
   };
 
-  const isStandardAccount =
-    (profile?.account_type || "standard") === "standard";
-  const hasReachedStandardMemberLimit =
-    isHost && isStandardAccount && members.length >= MAX_STANDARD_MEMBERS;
   const memberAddLocked = isHost && bill?.status !== "archived" && !canAddMember;
 
   //  Handlers
@@ -697,50 +625,13 @@ export default function BillDetail() {
 
     setAddingMember(true);
     try {
-      const identity = await resolveBillMemberIdentityByEmail({
-        billId: id,
-        email,
+      const { error } = await supabase.rpc("add_guest", {
+        p_bill: id,
+        p_first_name: firstName,
+        p_last_name: lastName,
+        p_email: email,
       });
-
-      if (identity.kind === "profile") {
-        const message = identity.isAlreadyMember
-          ? "This registered user is already in the bill."
-          : "This email belongs to a registered account. Add them as a registered user instead of a guest.";
-        toast.error(message);
-        return;
-      }
-
-      if (identity.existingMember) {
-        toast.error("This guest is already in the bill.");
-        return;
-      }
-
-      let guestId = identity.guest?.id;
-
-      if (!guestId) {
-        const { data: newGuest, error: guestError } = await supabase
-          .from("guests")
-          .insert({
-            first_name: firstName.trim(),
-            last_name: lastName.trim(),
-            email: identity.normalizedEmail,
-            invited_by: user.id,
-          })
-          .select()
-          .single();
-        if (guestError) throw guestError;
-        guestId = newGuest.id;
-      }
-
-      const { error: memberError } = await supabase
-        .from("bill_members")
-        .insert({
-          bill_id: id,
-          guest_id: guestId,
-          role: "member",
-          member_type: "guest",
-        });
-      if (memberError) throw memberError;
+      if (error) throw error;
 
       toast.success("Guest added");
       setGuestForm(GUEST_FORM_DEFAULT);
@@ -761,56 +652,16 @@ export default function BillDetail() {
   const handleRemoveMember = async () => {
     if (!memberToRemove) return;
     setRemovingMember(true);
-    const memberKey = memberToRemove.user_id || memberToRemove.guest_id;
-    if (!memberKey) {
-      toast.error("Unable to remove this member");
-      setRemovingMember(false);
-      return;
-    }
-
-    const { data: paidExpenses, error: paidError } = await supabase
-      .from("expenses")
-      .select("id")
-      .eq("bill_id", id)
-      .eq("paid_by", memberKey)
-      .limit(1);
-    if (paidError) {
-      console.error("[handleRemoveMember] paid check error:", paidError);
-      toast.error("Failed to verify member expenses");
-      setRemovingMember(false);
-      return;
-    }
-
-    const { data: splitExpenses, error: splitError } = await supabase
-      .from("expense_splits")
-      .select("id, expenses!inner(bill_id)")
-      .eq("user_id", memberKey)
-      .eq("expenses.bill_id", id)
-      .limit(1);
-    if (splitError) {
-      console.error("[handleRemoveMember] split check error:", splitError);
-      toast.error("Failed to verify member expenses");
-      setRemovingMember(false);
-      return;
-    }
-
-    if ((paidExpenses || []).length > 0 || (splitExpenses || []).length > 0) {
-      toast.error("Cannot remove a member with existing expenses");
-      setRemovingMember(false);
-      return;
-    }
-
-    const { error } = await supabase
-      .from("bill_members")
-      .delete()
-      .eq("id", memberToRemove.id);
+    const { error } = await supabase.rpc("remove_member", {
+      p_member: memberToRemove.id,
+    });
     if (error) {
       console.error("[handleRemoveMember]", error);
-      toast.error("Failed to remove");
+      toast.error(error.message);
       setRemovingMember(false);
       return;
     }
-    toast.success("Member removed");
+    toast.success("Member removed. The bill has a new invite code.");
     setMemberToRemove(null);
     setRemovingMember(false);
     fetchBillData();
@@ -1073,12 +924,12 @@ export default function BillDetail() {
       <PageNavbar
         sticky
         left={
-          <div className="flex items-center gap-4 min-w-0">
-            <BrandLogo to="/dashboard" />
+          <div className="flex items-center gap-3 min-w-0 sm:gap-4">
+            <BrandLogo to="/dashboard" className={editingBillName ? "max-sm:hidden" : ""} />
             <span className="hidden sm:block w-px h-8 bg-slate-800/80" />
             {/* Bill Info */}
             <div className="min-w-0 flex flex-col justify-center">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500">
+              <div className="hidden items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 sm:flex">
                 <span>Workspace</span>
                 <ChevronRight className="w-3 h-3 text-slate-700" />
                 <span className="text-emerald-500/80">Bill {String(id).slice(0, 4)}</span>
@@ -1096,18 +947,21 @@ export default function BillDetail() {
                       if (e.key === "Escape") setEditingBillName(false);
                     }}
                     autoFocus
-                    className="bg-slate-900/80 border border-emerald-500/50 rounded-xl px-3 py-1.5 text-lg font-bold text-white tracking-tight focus:outline-none focus:ring-2 focus:ring-emerald-500/20 w-64 shadow-inner"
+                    className="bg-slate-900/80 border border-emerald-500/50 rounded-xl px-3 py-1.5 text-lg font-bold text-white tracking-tight focus:outline-none focus:ring-2 focus:ring-emerald-500/20 w-full min-w-0 shadow-inner sm:w-64"
+                    aria-label="Bill name"
                   />
                   <button
                     onClick={handleSaveBillName}
                     disabled={savingBillName}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black transition shadow-sm disabled:opacity-50"
+                    aria-label="Save name"
+                    className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black transition shadow-sm disabled:opacity-50"
                   >
-                    {savingBillName ? <Spinner className="w-3 h-3 border-black" /> : <Check className="w-4 h-4" />}
+                    <Check className="w-4 h-4" />
                   </button>
                   <button
                     onClick={() => setEditingBillName(false)}
-                    className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-800 hover:bg-slate-800/50 text-slate-400 hover:text-white transition"
+                    aria-label="Cancel rename"
+                    className="w-10 h-10 shrink-0 flex items-center justify-center rounded-lg border border-slate-800 hover:bg-slate-800/50 text-slate-400 hover:text-white transition"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1126,9 +980,9 @@ export default function BillDetail() {
                     {bill.name}
                   </h1>
                   {isHost && !isArchived && (
-                    <span className="w-5 h-5 flex items-center justify-center rounded-md bg-transparent text-slate-500 transition-all opacity-0 group-hover:opacity-100 group-hover:bg-slate-800/80 group-hover:text-emerald-400 flex-shrink-0">
-                      <Pencil className="w-3 h-3" />
-                    </span>
+                    <button type="button" aria-label="Rename bill" className="w-8 h-8 flex items-center justify-center rounded-md bg-transparent text-slate-400 transition-all sm:opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-hover:bg-slate-800/80 group-hover:text-emerald-400 flex-shrink-0">
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
                   )}
                 </div>
               )}
@@ -1139,27 +993,28 @@ export default function BillDetail() {
                     <UserCircle className="w-3 h-3 text-slate-600" />
                     <span>{members.length} Member{members.length !== 1 ? "s" : ""}</span>
                   </div>
-                  <span className="w-1 h-1 rounded-full bg-slate-700" />
-                  <span className="font-mono text-[10px] text-slate-600">ID: {String(id).slice(0, 8)}</span>
+                  <span className="hidden w-1 h-1 rounded-full bg-slate-700 sm:block" />
+                  <span className="hidden sm:inline font-mono text-[10px] text-slate-600">ID: {String(id).slice(0, 8)}</span>
                 </div>
               )}
             </div>
           </div>
         }
         right={
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-3">
             {isHost && !isArchived && (
               <button
                 onClick={confirmArchiveBill}
                 disabled={archiving}
-                className="group flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900/50 border border-slate-800 text-slate-400 hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-400 text-sm font-semibold transition-all shadow-sm disabled:opacity-40"
+                aria-label="Archive"
+                className="group flex h-10 items-center gap-2 px-3 sm:px-3.5 rounded-xl bg-slate-900/50 border border-slate-800 text-slate-400 hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-400 text-sm font-semibold transition-all shadow-sm disabled:opacity-40"
               >
                 <Archive className="w-4 h-4 group-hover:-translate-y-0.5 transition-transform" />
-                {archiving ? "..." : "Archive"}
+                <span className="hidden sm:inline">{archiving ? "..." : "Archive"}</span>
               </button>
             )}
             
-            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm ${isArchived ? "bg-slate-900/80 border-slate-800 text-slate-500" : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"} text-xs font-bold uppercase tracking-widest`}>
+            <div className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm ${isArchived ? "bg-slate-900/80 border-slate-800 text-slate-500" : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"} text-xs font-bold uppercase tracking-widest`}>
               <span className={`w-1.5 h-1.5 rounded-full ${isArchived ? "bg-slate-600" : "bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]"}`} />
               {bill.status}
             </div>
@@ -1167,23 +1022,23 @@ export default function BillDetail() {
         }
       />
       {/* Page content */}
-      <div className="max-w-6xl mx-auto px-6 py-8 space-y-6">
+      <div className="relative max-w-6xl mx-auto px-4 py-5 space-y-4 sm:px-6 sm:py-8 sm:space-y-6">
         {/* Hero summary card */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="overflow-hidden rounded-[34px] border border-slate-800/80 bg-[radial-gradient(circle_at_top_right,_rgba(16,185,129,0.12),_transparent_40%),linear-gradient(135deg,rgba(15,23,42,0.9),rgba(10,14,31,0.98))] p-8 shadow-2xl shadow-black/40 backdrop-blur-2xl"
+          className="overflow-hidden rounded-[34px] border border-slate-800/80 bg-[radial-gradient(circle_at_top_right,_rgba(16,185,129,0.12),_transparent_40%),linear-gradient(135deg,rgba(15,23,42,0.9),rgba(10,14,31,0.98))] p-5 shadow-2xl shadow-black/40 sm:p-8 backdrop-blur-2xl"
         >
-          <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-5 sm:gap-8 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-6">
-              <div className="flex h-16 w-16 items-center justify-center rounded-[22px] bg-emerald-500/10 text-emerald-400 shadow-inner">
+              <div className="hidden h-16 w-16 shrink-0 items-center sm:flex justify-center rounded-[22px] bg-emerald-500/10 text-emerald-400 shadow-inner">
                 <Receipt className="h-8 w-8" />
               </div>
               <div>
                 <p className="text-[11px] font-black uppercase tracking-[0.3em] text-slate-500">
                   Total Managed Expenses
                 </p>
-                <div className="mt-1 flex items-baseline gap-2">
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
                   <span className="text-4xl font-black tracking-tight text-white">
                     ₱{totalExpenses.toFixed(2)}
                   </span>
@@ -1195,7 +1050,7 @@ export default function BillDetail() {
             </div>
 
             <div className="flex flex-shrink-0 flex-col gap-3 sm:flex-row sm:items-center">
-               <div className="flex items-center gap-4 rounded-2xl border border-white/5 bg-white/5 p-4 py-3 backdrop-blur-sm">
+               <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/5 bg-white/5 p-4 py-3 backdrop-blur-sm">
                  <div>
                     <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-slate-500">
                       Invite Code
@@ -1207,6 +1062,7 @@ export default function BillDetail() {
                  <button
                     onClick={copyCode}
                     className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-slate-400 shadow-lg transition-all hover:bg-emerald-500 hover:text-emerald-950 focus:ring-2 focus:ring-emerald-500/50"
+                    aria-label="Copy code"
                     title="Copy code"
                   >
                     <Copy className="h-4 w-4" />
@@ -1216,11 +1072,11 @@ export default function BillDetail() {
           </div>
         </motion.div>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           {/* Main column */}
           <div className="space-y-4">
-            <div className="flex flex-col gap-5 rounded-[28px] border border-slate-800/80 bg-slate-900/40 p-6 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+            <div className="flex flex-col gap-5 rounded-[28px] border border-slate-800/80 bg-slate-900/40 p-2 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div className="hidden sm:block">
                 <p className="text-[11px] font-black uppercase tracking-[0.25em] text-slate-500">
                   Workspace
                 </p>
@@ -1228,12 +1084,12 @@ export default function BillDetail() {
                   Control all expenses and participants
                 </p>
               </div>
-              <div className="flex items-center gap-1 auto-cols-max rounded-2xl bg-slate-950/60 border border-slate-800/60 p-1.5 shadow-inner">
+              <div className="grid grid-cols-3 items-center gap-1 rounded-2xl sm:flex bg-slate-950/60 border border-slate-800/60 p-1.5 shadow-inner">
                 {["expenses", "members", "balances"].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
-                    className={`px-5 py-2.5 rounded-[14px] text-xs font-black uppercase tracking-widest transition-all duration-300 ${activeTab === tab
+                    className={`min-h-11 whitespace-nowrap px-1 rounded-[14px] text-[11px] font-black uppercase transition-all sm:px-5 sm:text-xs sm:tracking-widest duration-300 ${activeTab === tab
                       ? "bg-slate-800 text-emerald-400 shadow-[0_0_15px_rgba(0,0,0,0.3)] border border-slate-700/50"
                       : "text-slate-500 hover:text-white hover:bg-slate-800/30"
                       }`}
@@ -1293,15 +1149,16 @@ export default function BillDetail() {
                           animate={{ opacity: 1, y: 0 }}
                           transition={{ delay: i * 0.04 }}
                           onClick={() => handleOpenExpense(expense)}
-                          className="group flex items-center gap-4 rounded-[26px] border border-slate-800/80 bg-slate-900/40 p-5 outline-none transition-all duration-300 hover:border-emerald-500/40 hover:bg-slate-900/80 hover:shadow-[0_0_20px_rgba(16,185,129,0.05)] cursor-pointer"
+                          className="group flex items-center gap-3 rounded-[26px] border border-slate-800/80 bg-slate-900/40 p-4 sm:gap-4 sm:p-5 transition-all duration-300 hover:border-emerald-500/40 hover:bg-slate-900/80 hover:shadow-[0_0_20px_rgba(16,185,129,0.05)] cursor-pointer"
                         >
-                          <div className="flex h-14 w-14 flex-shrink-0 items-center justify-center rounded-2xl bg-slate-950 border border-slate-800 text-2xl group-hover:border-emerald-500/30 transition-colors" title={CATEGORIES[expense.category || 'other']?.label}>
+                          <div className="flex h-11 w-11 flex-shrink-0 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-slate-950 border border-slate-800 text-2xl group-hover:border-emerald-500/30 transition-colors" title={CATEGORIES[expense.category || 'other']?.label}>
                             {CATEGORIES[expense.category || 'other']?.icon}
                           </div>
                           
                           <div className="flex-1 min-w-0">
-                            <h4 className="text-base font-bold text-white group-hover:text-emerald-50 transition-colors truncate">
-                              {expense.name}
+                            <h4 className="text-base font-bold text-white group-hover:text-emerald-50 transition-colors">
+                              {/* Keyboard way in. The click itself is handled by the card. */}
+                              <button type="button" className="block max-w-full truncate text-left">{expense.name}</button>
                             </h4>
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-semibold uppercase tracking-wider">
                                 <span className="flex items-center gap-1.5 text-slate-400">
@@ -1324,7 +1181,7 @@ export default function BillDetail() {
                                  ₱{Number(expense.amount).toFixed(2)}
                                </p>
                             </div>
-                            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-800/50 text-slate-600 group-hover:bg-emerald-500/20 group-hover:text-emerald-400 transition-all">
+                            <div className="hidden h-8 w-8 items-center justify-center rounded-lg bg-slate-800/50 sm:flex text-slate-600 group-hover:bg-emerald-500/20 group-hover:text-emerald-400 transition-all">
                                <ChevronRight className="w-4 h-4" />
                             </div>
                           </div>
@@ -1367,7 +1224,7 @@ export default function BillDetail() {
                         onClick={() => setShowUpgradeModal(true)}
                         className="text-xs font-black uppercase tracking-widest text-emerald-400 hover:text-emerald-300 transition"
                       >
-                        Upgrade
+                        See Premium
                       </button>
                     </div>
                   )}
@@ -1375,10 +1232,10 @@ export default function BillDetail() {
                   <div className="space-y-3">
                     {members.map((member, i) => {
                       const name = getMemberName(member);
-                      const email =
+                      const contact =
                         member.member_type === "guest"
                           ? member.guests?.email
-                          : member.profiles?.email;
+                          : `@${member.profiles?.username}`;
                       const initials = name
                         ?.split(" ")
                         .map((n) => n[0])
@@ -1402,7 +1259,7 @@ export default function BillDetail() {
                               {name}
                             </p>
                             <p className="text-xs text-slate-500 truncate">
-                              {email}
+                              {contact}
                             </p>
                           </div>
                           <div className="flex items-center gap-2 flex-shrink-0">
@@ -1423,7 +1280,8 @@ export default function BillDetail() {
                             {isHost && member.role !== "host" && !isArchived && (
                               <button
                                 onClick={() => confirmRemoveMember(member)}
-                                className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-950 text-slate-600 hover:text-red-400 transition"
+                                aria-label={`Remove ${name}`}
+                                className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-red-950 text-slate-600 hover:text-red-400 transition"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -1452,11 +1310,11 @@ export default function BillDetail() {
                     <div className="grid gap-3 sm:grid-cols-2">
                       {balances.map(b => (
                         <div key={b.key} className="flex items-center justify-between p-4 rounded-2xl border border-slate-800/80 bg-slate-900/50">
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-3 min-w-0 pr-3">
                             <div className="w-10 h-10 rounded-full bg-slate-800 flex items-center justify-center flex-shrink-0">
                               <UserCircle className="w-5 h-5 text-slate-400" />
                             </div>
-                            <p className="text-sm font-medium text-white truncate max-w-[120px]">
+                            <p className="text-sm font-medium text-white truncate">
                               {getMemberName(b.member)}
                             </p>
                           </div>
@@ -1580,7 +1438,7 @@ export default function BillDetail() {
                                       fill="transparent"
                                       stroke={stat.color}
                                       strokeWidth="4.5"
-                                      strokeLinecap="round"
+                                      strokeLinecap="butt"
                                       initial={{ strokeDasharray: `0 100`, strokeDashoffset: dashOffset }}
                                       animate={{ strokeDasharray: dashArray, strokeDashoffset: dashOffset }}
                                       transition={{ duration: 1.2, delay: i * 0.15, ease: "easeOut" }}
@@ -1624,7 +1482,7 @@ export default function BillDetail() {
       {/* ── Add Member Modal ── */}
       <AnimatePresence>
         {showAddMember && (
-          <ModalShell onClose={closeAddMember}>
+          <ModalShell label="Add Member" onClose={closeAddMember}>
             <ModalHeader title="Add Member" onClose={closeAddMember} />
 
             <div className="mb-5">
@@ -1742,7 +1600,7 @@ export default function BillDetail() {
       {/* ── Add Expense Modal ── */}
       <AnimatePresence>
         {showAddExpense && (
-          <ModalShell onClose={() => setShowAddExpense(false)}>
+          <ModalShell label="Add Expense" onClose={() => setShowAddExpense(false)}>
             <ModalHeader
               title="Add Expense"
               onClose={() => setShowAddExpense(false)}
@@ -1769,6 +1627,7 @@ export default function BillDetail() {
       <AnimatePresence>
         {selectedExpense && (
           <ModalShell
+            label="Expense"
             onClose={() => {
               setSelectedExpense(null);
               setExpenseModalMode("view");
@@ -1798,6 +1657,7 @@ export default function BillDetail() {
                   </button>
                   <button
                     onClick={() => setExpenseModalMode('delete')}
+                    aria-label="Delete expense"
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-rose-500/50 text-slate-400 hover:text-rose-400 text-xs font-medium transition"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -1951,7 +1811,7 @@ export default function BillDetail() {
       </AnimatePresence>
       <AnimatePresence>
         {memberToRemove && (
-          <ModalShell onClose={() => setMemberToRemove(null)}>
+          <ModalShell label="Remove member" onClose={() => setMemberToRemove(null)}>
             <div className="rounded-xl bg-rose-950/30 border border-rose-500/20 p-5 text-center mb-6">
               <div className="w-12 h-12 rounded-2xl bg-rose-950 border border-rose-500/30 flex items-center justify-center mx-auto mb-3">
                 <UserMinus className="w-5 h-5 text-rose-400" />
@@ -1983,7 +1843,7 @@ export default function BillDetail() {
 
       <AnimatePresence>
         {showArchiveConfirm && (
-          <ModalShell onClose={() => setShowArchiveConfirm(false)}>
+          <ModalShell label="Archive bill" onClose={() => setShowArchiveConfirm(false)}>
             <div className="rounded-xl bg-amber-950/30 border border-amber-500/20 p-5 text-center mb-6">
               <div className="w-12 h-12 rounded-2xl bg-amber-950 border border-amber-500/30 flex items-center justify-center mx-auto mb-3">
                 <Archive className="w-5 h-5 text-amber-400" />

@@ -94,10 +94,10 @@ function InputField({ icon: Icon, error, ...props }) {
 
 function BackgroundBlobs() {
   return (
-    <>
-      <div className="absolute top-20 left-10 w-72 h-72 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
-      <div className="absolute bottom-20 right-10 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl pointer-events-none" />
-    </>
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="absolute top-20 left-10 w-72 h-72 bg-emerald-500/20 rounded-full blur-3xl" />
+      <div className="absolute bottom-20 right-10 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl" />
+    </div>
   );
 }
 
@@ -141,8 +141,6 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [registered, setRegistered] = useState(false);
 
-  // Set when we detect an existing unconfirmed account
-  const [pendingResendEmail, setPendingResendEmail] = useState('');
   const [resending, setResending] = useState(false);
 
   const handleChange = (e) => {
@@ -158,19 +156,11 @@ export default function Register() {
   const handleResend = async () => {
     setResending(true);
     try {
-      await resendConfirmation(pendingResendEmail);
-      setPendingResendEmail('');
-      setRegistered(true);
+      await resendConfirmation(form.email.trim().toLowerCase());
+      toast.success('Confirmation email sent');
     } catch (err) {
       console.error('[handleResend]', err);
-      const msg = err.message?.toLowerCase() || '';
-      // Already confirmed — just tell them to log in
-      if (msg.includes('already confirmed') || msg.includes('already registered')) {
-        setFieldErrors(prev => ({ ...prev, email: 'This email is already confirmed. Please log in.' }));
-        setPendingResendEmail('');
-      } else {
-        toast.error(err.message || 'Failed to resend confirmation email');
-      }
+      toast.error(err.message || 'Failed to resend confirmation email');
     } finally {
       setResending(false);
     }
@@ -193,67 +183,29 @@ export default function Register() {
       return;
     }
 
-    // Check if email already exists
-    const { data: existingEmail, error: emailLookupError } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('email', form.email.trim().toLowerCase())
-      .maybeSingle();
+    setLoading(true);
+    try {
+      const { data: available, error: usernameError } = await supabase
+        .rpc('username_available', { p_username: form.username });
+      if (usernameError) throw usernameError;
+      if (!available) {
+        setFieldErrors(prev => ({ ...prev, username: 'This username is already taken' }));
+        return;
+      }
 
-    if (emailLookupError) {
-      console.error('[handleSubmit] email lookup error:', emailLookupError);
-    }
-
-    if (existingEmail) {
-      const { error: probeError } = await supabase.auth.signInWithPassword({
-        email: form.email.trim().toLowerCase(),
-        password: '___probe___',
+      const { alreadyRegistered } = await signUp(form.email.trim().toLowerCase(), form.password, {
+        firstName: form.firstName,
+        lastName: form.lastName,
+        nickname: form.nickname,
+        username: form.username.trim(),
       });
-
-      const msg = probeError?.message?.toLowerCase() || '';
-      const code = probeError?.code?.toLowerCase() || '';
-      console.log('[handleSubmit] probe msg:', msg, '| code:', code);
-
-      const isConfirmed =
-        msg.includes('invalid login credentials') ||
-        msg.includes('invalid credentials') ||
-        code === 'invalid_credentials';
-
-      if (isConfirmed) {
+      if (alreadyRegistered) {
         setFieldErrors(prev => ({
           ...prev,
           email: 'This email is already registered. Please log in.'
         }));
-      } else {
-        setPendingResendEmail(form.email.trim());
+        return;
       }
-      return;
-    }
-    // Check if username is taken
-    const { data: existingUsername, error: usernameLookupError } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('username', form.username.trim().toLowerCase())
-      .maybeSingle();
-
-    if (usernameLookupError) {
-      console.error('[handleSubmit] username lookup error:', usernameLookupError);
-    }
-
-    if (existingUsername) {
-      setFieldErrors(prev => ({ ...prev, username: 'This username is already taken' }));
-      return;
-    }
-
-    // Create account
-    setLoading(true);
-    try {
-      await signUp(form.email, form.password, {
-        firstName: form.firstName,
-        lastName: form.lastName,
-        nickname: form.nickname,
-        username: form.username,
-      });
       setRegistered(true);
     } catch (err) {
       console.error('[handleSubmit] signUp error:', err);
@@ -272,7 +224,7 @@ export default function Register() {
         <p className="text-slate-400 text-sm mb-6">
           We sent a confirmation link to{" "}
           <span className="text-emerald-400 font-semibold">
-            {form.email || pendingResendEmail}
+            {form.email}
           </span>.
           Please check your inbox and confirm your email address to finish setting up your account.
         </p>
@@ -282,37 +234,12 @@ export default function Register() {
         >
           Go to Login
         </Link>
-      </InfoScreen>
-    );
-  }
-
-  // Existing unconfirmed account — offer resend
-  if (pendingResendEmail) {
-    return (
-      <InfoScreen emoji="📧" title="Email not confirmed yet">
-        <p className="text-slate-400 text-sm mb-2">
-          <span className="text-emerald-400 font-semibold">{pendingResendEmail}</span>{" "}
-          is registered but hasn't been confirmed yet.
-        </p>
-        <p className="text-slate-400 text-sm mb-6">
-          Resend the confirmation email to activate your account.
-        </p>
-        <motion.button
-          whileTap={{ scale: 0.98 }}
+        <button
           onClick={handleResend}
           disabled={resending}
-          className="w-full bg-emerald-500 hover:bg-emerald-400 text-black py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition disabled:opacity-70 mb-3"
+          className="mt-5 block w-full text-sm text-slate-400 hover:text-white transition disabled:opacity-70"
         >
-          {resending
-            ? 'Sending...'
-            : <> Resend Confirmation Email <ArrowRight className="w-4 h-4" /></>
-          }
-        </motion.button>
-        <button
-          onClick={() => setPendingResendEmail('')}
-          className="text-sm text-slate-500 hover:text-white transition"
-        >
-          ← Back to Register
+          {resending ? 'Sending...' : "Didn't get it? Resend the email"}
         </button>
       </InfoScreen>
     );
@@ -340,7 +267,7 @@ export default function Register() {
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
-        className="relative bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-3xl shadow-2xl w-full max-w-2xl p-10"
+        className="relative bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-3xl shadow-2xl w-full max-w-2xl p-5 sm:p-10"
       >
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold">Create Account</h1>

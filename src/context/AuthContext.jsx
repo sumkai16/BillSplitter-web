@@ -30,7 +30,7 @@ export function AuthProvider({ children }) {
     }, [])
 
     const signUp = async (email, password, profile) => {
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
             email,
             password,
             options: {
@@ -43,7 +43,10 @@ export function AuthProvider({ children }) {
                 }
             }
         })
+        if (error?.code === 'user_already_exists') return { alreadyRegistered: true }
         if (error) throw error
+        // Depending on its settings, Supabase reports a taken email as a user with no identities.
+        return { alreadyRegistered: data.user?.identities?.length === 0 }
     }
 
     const signIn = async (email, password) => {
