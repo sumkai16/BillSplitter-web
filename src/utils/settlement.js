@@ -4,9 +4,10 @@
  * Calculates the net balances for each member in a bill.
  * @param {Array} members - Array of bill members
  * @param {Array} expenses - Array of expenses, each containing an `expense_splits` array
+ * @param {Array} payments - Debts already paid: { from_id, to_id, amount }
  * @returns {Array} Array of member balance objects
  */
-export function calculateBalances(members, expenses) {
+export function calculateBalances(members, expenses, payments = []) {
   const balances = {};
 
   // 1. Initialize balances map
@@ -41,9 +42,15 @@ export function calculateBalances(members, expenses) {
     });
   });
 
-  // 3. Compute net
+  // 3. A payment settles part of the payer's debt and of what the receiver is owed
+  payments.forEach((payment) => {
+    if (balances[payment.from_id]) balances[payment.from_id].paid += Number(payment.amount);
+    if (balances[payment.to_id]) balances[payment.to_id].owed += Number(payment.amount);
+  });
+
+  // 4. Compute net, dropping floating point dust
   Object.values(balances).forEach((b) => {
-    b.net = b.paid - b.owed;
+    b.net = Math.round((b.paid - b.owed) * 100) / 100;
   });
 
   return Object.values(balances);
@@ -82,7 +89,7 @@ export function calculateSettlements(balancesArray) {
       settlements.push({
         from: debtor.member,
         to: creditor.member,
-        amount: amount,
+        amount: Math.round(amount * 100) / 100,
       });
     }
 

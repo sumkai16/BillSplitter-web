@@ -6,15 +6,14 @@ import ModalShell from "../components/ModalShell";
 import UpgradeModal from "../components/UpgradeModal";
 import { useLimits } from "../hooks/useLimits";
 import { clearGuestSession, getGuestSession } from "../lib/guestSession";
+import { formatDate, formatMoney } from "../lib/format";
 import { supabase } from "../lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Clock,
-  Target,
   User,
-  Wallet,
-  Users,
   Receipt,
+  Share2,
   Copy,
   UserPlus,
   X,
@@ -22,10 +21,8 @@ import {
   Check,
   UserCircle,
   Archive,
-
   ChevronRight,
   Plus,
-  CreditCard,
   Pencil,
   Trash2,
   UserMinus,
@@ -88,7 +85,7 @@ function ModalHeader({ title, onClose, children }) {
         <button
           onClick={onClose}
           aria-label="Close"
-          className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-500"
+          className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-400"
         >
           <X className="w-4 h-4" />
         </button>
@@ -106,7 +103,7 @@ function SegmentedControl({ options, value, onChange }) {
           onClick={() => onChange(opt.value)}
           className={`flex-1 px-4 py-2 rounded-lg text-xs font-bold transition-all duration-300 ${value === opt.value
             ? "bg-slate-800 text-white shadow-lg"
-            : "text-slate-500 hover:text-slate-300 hover:bg-slate-800/20"
+            : "text-slate-400 hover:text-slate-300 hover:bg-slate-800/20"
             }`}
         >
           {opt.label}
@@ -124,14 +121,14 @@ function DashedAddButton({ onClick, icon: Icon, label, disabled = false, title }
       title={title}
       className={`group flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed py-4.5 text-sm font-bold transition-all duration-300 ${
         disabled
-          ? "border-slate-800/60 bg-slate-950/20 text-slate-600 cursor-not-allowed opacity-70"
-          : "border-slate-800 bg-slate-950/30 text-slate-500 hover:border-emerald-500/40 hover:bg-emerald-500/5 hover:text-emerald-400"
+          ? "border-slate-800/60 bg-slate-950/20 text-slate-400 cursor-not-allowed opacity-70"
+          : "border-slate-800 bg-slate-950/30 text-slate-400 hover:border-emerald-500/40 hover:bg-emerald-500/5 hover:text-emerald-400"
       }`}
     >
       <div
         className={`flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
           disabled
-            ? "bg-slate-900/50 text-slate-600"
+            ? "bg-slate-900/50 text-slate-400"
             : "bg-slate-900 group-hover:bg-emerald-500 group-hover:text-emerald-950"
         }`}
       >
@@ -151,7 +148,7 @@ function TextInput({
   ...rest
 }) {
   const base =
-    "w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 text-sm";
+    "w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm";
   return (
     <input
       type={type}
@@ -167,15 +164,17 @@ function TextInput({
 function AmountInput({ value, onChange, placeholder = "0.00" }) {
   return (
     <div className="relative">
-      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm font-medium">
+      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">
         ₱
       </span>
       <input
         type="number"
+        inputMode="decimal"
+        aria-label="Amount"
         value={value}
         onChange={onChange}
         placeholder={placeholder}
-        className="w-full pl-8 pr-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 text-sm"
+        className="w-full pl-8 pr-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm"
       />
     </div>
   );
@@ -249,13 +248,13 @@ function CustomSplitRows({ members, splits, onChange, expenseAmount }) {
   return (
     <div className="space-y-2 pt-1">
       <div className="flex items-center justify-between">
-        <p className="text-xs text-slate-500">Amount per person</p>
+        <p className="text-xs text-slate-400">Amount per person</p>
         <p className={`text-xs font-semibold ${isBalanced ? 'text-emerald-400' : 'text-amber-400'}`}>
           {isBalanced
             ? '✓ Balanced'
             : remaining > 0
-              ? `₱${remaining.toFixed(2)} remaining`
-              : `₱${Math.abs(remaining).toFixed(2)} over`
+              ? `${formatMoney(remaining)} remaining`
+              : `${formatMoney(Math.abs(remaining))} over`
           }
         </p>
       </div>
@@ -270,6 +269,10 @@ function CustomSplitRows({ members, splits, onChange, expenseAmount }) {
           <div key={member.id} className={`flex items-center gap-3 p-2 rounded-lg transition ${!included ? 'opacity-40' : ''}`}>
             {/* Checkbox */}
             <button
+              type="button"
+              role="checkbox"
+              aria-checked={included}
+              aria-label={`Include ${name}`}
               onClick={() => handleToggle(key)}
               className={`w-5 h-5 rounded flex items-center justify-center flex-shrink-0 border transition ${included
                 ? 'bg-emerald-500 border-emerald-500 text-black'
@@ -279,24 +282,25 @@ function CustomSplitRows({ members, splits, onChange, expenseAmount }) {
               {included && <Check className="w-3 h-3" />}
             </button>
 
-            <span className={`text-sm flex-1 truncate ${included ? 'text-slate-300' : 'text-slate-600'}`}>
+            <span className={`text-sm flex-1 truncate ${included ? 'text-slate-300' : 'text-slate-400'}`}>
               {name}
             </span>
 
             {/* Amount input — only shown if included */}
             {included ? (
               <div className="relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs">₱</span>
+                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₱</span>
                 <input
                   type="number"
+                  aria-label={`Amount for ${name}`}
                   placeholder="0.00"
                   value={splits[key] || ''}
                   onChange={e => handleAmountChange(key, e.target.value)}
-                  className="w-28 pl-7 pr-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 text-sm"
+                  className="w-28 pl-7 pr-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm"
                 />
               </div>
             ) : (
-              <span className="text-xs text-slate-600 w-28 text-right pr-2">excluded</span>
+              <span className="text-xs text-slate-400 w-28 text-right pr-2">excluded</span>
             )}
           </div>
         );
@@ -347,6 +351,7 @@ function ExpenseFormFields({
         />
         <input
           type="date"
+          aria-label="Date"
           value={form.expense_date}
           onChange={(e) => onChange({ ...form, expense_date: e.target.value })}
           className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500/50 text-sm"
@@ -354,6 +359,7 @@ function ExpenseFormFields({
       </div>
       <div className="grid grid-cols-2 gap-3">
         <select
+          aria-label="Who paid?"
           value={form.paid_by}
           onChange={(e) => onChange({ ...form, paid_by: e.target.value })}
           className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500/50 text-sm"
@@ -374,6 +380,7 @@ function ExpenseFormFields({
           })}
         </select>
         <select
+          aria-label="Category"
           value={form.category}
           onChange={(e) => onChange({ ...form, category: e.target.value })}
           className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500/50 text-sm"
@@ -403,10 +410,10 @@ function ExpenseFormFields({
         placeholder="Notes (optional)"
         value={form.notes}
         onChange={(e) => onChange({ ...form, notes: e.target.value })}
-        className="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 text-sm min-h-[80px] resize-none"
+        className="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm min-h-[80px] resize-none"
       />
       {isCustomDisabled && (
-        <p className="text-[11px] text-slate-500">
+        <p className="text-[11px] text-slate-400">
           Custom split is available once the bill has at least 3 members.
         </p>
       )}
@@ -434,7 +441,7 @@ function validateExpenseForm(form, customSplits) {
     const total = Object.values(customSplits).reduce((sum, v) => sum + Number(v || 0), 0);
     const diff = Math.abs(total - Number(form.amount));
     if (diff > SPLIT_TOLERANCE)
-      return `Split total ₱${total.toFixed(2)} must equal ₱${Number(form.amount).toFixed(2)}`;
+      return `Split total ${formatMoney(total)} must equal ${formatMoney(form.amount)}`;
   }
   return null;
 }
@@ -450,6 +457,9 @@ export default function BillDetail() {
   const [bill, setBill] = useState(null);
   const [members, setMembers] = useState([]);
   const [expenses, setExpenses] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [viewerId, setViewerId] = useState(null); // profile id, or guest id for guests
+  const [savingPayment, setSavingPayment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isHost, setIsHost] = useState(false);
 
@@ -521,11 +531,19 @@ export default function BillDetail() {
     setIsHost(data.bill.host_id === userId);
     setMembers(data.members);
     setExpenses(data.expenses);
+    setPayments(data.payments);
+    setViewerId(data.viewer_id);
     setLoading(false);
   }, [id, userId, navigate]);
 
   useEffect(() => {
     fetchBillData();
+    // Other people change the bill too, so refresh when coming back to this tab.
+    const refresh = () => {
+      if (document.visibilityState === "visible") fetchBillData();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
   }, [fetchBillData]);
 
   //  Member search
@@ -576,7 +594,7 @@ export default function BillDetail() {
     return stats;
   }, [expenses, totalExpenses]);
 
-  const balances = useMemo(() => calculateBalances(members, expenses), [members, expenses]);
+  const balances = useMemo(() => calculateBalances(members, expenses, payments), [members, expenses, payments]);
   const settlements = useMemo(() => calculateSettlements(balances), [balances]);
 
   const getMemberName = (member) => {
@@ -883,10 +901,62 @@ export default function BillDetail() {
     }
   };
 
-  const copyCode = () => {
-    navigator.clipboard.writeText(bill.code);
-    toast.success("Copied!");
+  const copy = async (text, message) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(message);
+    } catch {
+      toast.error("Couldn't copy. Select the code and copy it by hand.");
+    }
   };
+
+  const shareInvite = async () => {
+    const url = `${window.location.origin}/join?code=${bill.code}`;
+    // Phones get their own share sheet; computers copy the link.
+    if (navigator.share && window.matchMedia("(pointer: coarse)").matches) {
+      try {
+        await navigator.share({ title: bill.name, text: `Join "${bill.name}" on Splitify`, url });
+        return;
+      } catch (err) {
+        if (err.name === "AbortError") return;
+      }
+    }
+    copy(url, "Invite link copied");
+  };
+
+  const memberKey = (member) => member.user_id || member.guest_id;
+
+  // Same rule as the database: the two people involved, or the host on behalf of a guest.
+  const canMarkPayment = (fromId, toId) =>
+    Boolean(userId) && bill.status === "active" &&
+    ([fromId, toId].includes(userId) ||
+      (isHost && members.some((m) => m.guest_id && [fromId, toId].includes(m.guest_id))));
+
+  const savePayment = async (key, request, message) => {
+    setSavingPayment(key);
+    const { error } = await request;
+    if (error) {
+      console.error("[savePayment]", error);
+      toast.error(error.code === "P0001" ? error.message : "Failed to save. Please try again.");
+    } else {
+      toast.success(message);
+    }
+    await fetchBillData();
+    setSavingPayment(null);
+  };
+
+  const markPaid = (settlement) => {
+    const from = memberKey(settlement.from);
+    const to = memberKey(settlement.to);
+    return savePayment(
+      `${from}-${to}`,
+      supabase.rpc("record_payment", { p_bill: id, p_from: from, p_to: to, p_amount: settlement.amount }),
+      "Marked as paid",
+    );
+  };
+
+  const undoPayment = (payment) =>
+    savePayment(payment.id, supabase.rpc("undo_payment", { p_payment: payment.id }), "Payment undone");
 
   const closeAddMember = () => {
     setShowAddMember(false);
@@ -900,10 +970,24 @@ export default function BillDetail() {
   if (loading) return <Spinner />;
 
   const isArchived = bill.status === "archived";
-  const averagePerMember =
-    members.length > 0 ? totalExpenses / members.length : 0;
-  const averagePerExpense =
-    expenses.length > 0 ? totalExpenses / expenses.length : 0;
+  const firstNameOf = (member) => (member.guests || member.profiles)?.first_name;
+  const debts = settlements.filter((s) => memberKey(s.from) === viewerId);
+  const credits = settlements.filter((s) => memberKey(s.to) === viewerId);
+  const mine = debts.length ? debts : credits;
+  const mineTotal = mine.reduce((sum, s) => sum + s.amount, 0);
+  let headline = "You're all settled up";
+  if (expenses.length === 0) headline = "No expenses yet";
+  else if (debts.length === 1) headline = `You owe ${firstNameOf(debts[0].to)} ${formatMoney(mineTotal)}`;
+  else if (debts.length > 1) headline = `You owe ${formatMoney(mineTotal)}`;
+  else if (credits.length === 1) headline = `${firstNameOf(credits[0].from)} owes you ${formatMoney(mineTotal)}`;
+  else if (credits.length > 1) headline = `You are owed ${formatMoney(mineTotal)}`;
+
+  const canAddExpense = isHost && !isArchived;
+  const openAddExpense = () => {
+    setExpenseForm({ ...EXPENSE_FORM_DEFAULT, paid_by: user?.id || "" });
+    setCustomSplits({});
+    setShowAddExpense(true);
+  };
 
   const MEMBER_TYPE_OPTIONS = [
     { value: "registered", label: "Registered User" },
@@ -929,12 +1013,6 @@ export default function BillDetail() {
             <span className="hidden sm:block w-px h-8 bg-slate-800/80" />
             {/* Bill Info */}
             <div className="min-w-0 flex flex-col justify-center">
-              <div className="hidden items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-500 sm:flex">
-                <span>Workspace</span>
-                <ChevronRight className="w-3 h-3 text-slate-700" />
-                <span className="text-emerald-500/80">Bill {String(id).slice(0, 4)}</span>
-              </div>
-              
               {/* Bill name — seamless inline edit */}
               {editingBillName ? (
                 <div className="flex items-center gap-2 mt-0.5">
@@ -988,13 +1066,11 @@ export default function BillDetail() {
               )}
               
               {!editingBillName && (
-                <div className="flex items-center gap-2.5 text-xs text-slate-500 font-medium">
+                <div className="flex items-center gap-2.5 text-xs text-slate-400 font-medium">
                   <div className="flex items-center gap-1">
-                    <UserCircle className="w-3 h-3 text-slate-600" />
-                    <span>{members.length} Member{members.length !== 1 ? "s" : ""}</span>
+                    <UserCircle className="w-3 h-3 text-slate-400" />
+                    <span>{members.length} {members.length === 1 ? "person" : "people"}</span>
                   </div>
-                  <span className="hidden w-1 h-1 rounded-full bg-slate-700 sm:block" />
-                  <span className="hidden sm:inline font-mono text-[10px] text-slate-600">ID: {String(id).slice(0, 8)}</span>
                 </div>
               )}
             </div>
@@ -1014,84 +1090,79 @@ export default function BillDetail() {
               </button>
             )}
             
-            <div className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-sm ${isArchived ? "bg-slate-900/80 border-slate-800 text-slate-500" : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"} text-xs font-bold uppercase tracking-widest`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${isArchived ? "bg-slate-600" : "bg-emerald-500 animate-pulse shadow-[0_0_8px_rgba(16,185,129,0.8)]"}`} />
-              {bill.status}
-            </div>
+            {isArchived && (
+              <span className="rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300">
+                Archived
+              </span>
+            )}
           </div>
         }
       />
       {/* Page content */}
-      <div className="relative max-w-6xl mx-auto px-4 py-5 space-y-4 sm:px-6 sm:py-8 sm:space-y-6">
-        {/* Hero summary card */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="overflow-hidden rounded-[34px] border border-slate-800/80 bg-[radial-gradient(circle_at_top_right,_rgba(16,185,129,0.12),_transparent_40%),linear-gradient(135deg,rgba(15,23,42,0.9),rgba(10,14,31,0.98))] p-5 shadow-2xl shadow-black/40 sm:p-8 backdrop-blur-2xl"
-        >
-          <div className="flex flex-col gap-5 sm:gap-8 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-6">
-              <div className="hidden h-16 w-16 shrink-0 items-center sm:flex justify-center rounded-[22px] bg-emerald-500/10 text-emerald-400 shadow-inner">
-                <Receipt className="h-8 w-8" />
-              </div>
-              <div>
-                <p className="text-[11px] font-black uppercase tracking-[0.3em] text-slate-500">
-                  Total Managed Expenses
-                </p>
-                <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                  <span className="text-4xl font-black tracking-tight text-white">
-                    ₱{totalExpenses.toFixed(2)}
-                  </span>
-                  <span className="text-xs font-bold text-slate-500">
-                    inside {expenses.length} record{expenses.length !== 1 ? "s" : ""}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-shrink-0 flex-col gap-3 sm:flex-row sm:items-center">
-               <div className="flex items-center justify-between gap-4 rounded-2xl border border-white/5 bg-white/5 p-4 py-3 backdrop-blur-sm">
-                 <div>
-                    <p className="text-[10px] font-bold uppercase tracking-[0.25em] text-slate-500">
-                      Invite Code
-                    </p>
-                    <p className="mt-1 font-mono text-base font-black tracking-[0.2em] text-white">
-                      {bill.code}
-                    </p>
-                 </div>
-                 <button
-                    onClick={copyCode}
-                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-800 text-slate-400 shadow-lg transition-all hover:bg-emerald-500 hover:text-emerald-950 focus:ring-2 focus:ring-emerald-500/50"
-                    aria-label="Copy code"
-                    title="Copy code"
-                  >
-                    <Copy className="h-4 w-4" />
-                  </button>
-               </div>
-            </div>
+      <div className="relative max-w-6xl mx-auto px-4 pt-5 pb-28 space-y-4 sm:px-6 sm:py-8 sm:space-y-6">
+        {/* Where the viewer stands, then how to invite people */}
+        <section className="flex flex-col gap-5 rounded-3xl border border-slate-800 bg-slate-900/70 p-5 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <h2
+              className={`text-2xl font-bold tracking-tight text-balance [overflow-wrap:anywhere] sm:text-3xl ${
+                debts.length ? "text-rose-300" : credits.length ? "text-emerald-300" : "text-white"
+              }`}
+            >
+              {headline}
+            </h2>
+            {mine.length > 1 && (
+              <p className="mt-2 text-sm text-slate-200">
+                {mine.map((s) => `${firstNameOf(debts.length ? s.to : s.from)} ${formatMoney(s.amount)}`).join(" · ")}
+              </p>
+            )}
+            <p className="mt-2 text-sm text-slate-400">
+              Total spent {formatMoney(totalExpenses)} · {expenses.length} {expenses.length === 1 ? "expense" : "expenses"}
+            </p>
+            {mine.length > 0 && activeTab !== "balances" && (
+              <button
+                onClick={() => setActiveTab("balances")}
+                className="mt-4 min-h-11 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-white transition hover:border-slate-400 hover:bg-slate-800"
+              >
+                Settle up
+              </button>
+            )}
           </div>
-        </motion.div>
 
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+          {!isArchived && (
+            <div className="flex shrink-0 items-center justify-between gap-3 rounded-2xl bg-slate-950/60 p-3 pl-4">
+              <div>
+                <p className="text-xs text-slate-400">Invite code</p>
+                <button
+                  onClick={() => copy(bill.code, "Code copied")}
+                  title="Copy code"
+                  className="font-mono text-base font-bold tracking-widest text-white hover:text-emerald-300"
+                >
+                  {bill.code}
+                </button>
+              </div>
+              <button
+                onClick={shareInvite}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-800 px-4 text-sm font-semibold text-white transition hover:bg-slate-700"
+              >
+                <Share2 className="h-4 w-4" />
+                Share link
+              </button>
+            </div>
+          )}
+        </section>
+
+        <div className={`grid grid-cols-[minmax(0,1fr)] gap-6 ${expenses.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_320px]" : ""}`}>
           {/* Main column */}
           <div className="space-y-4">
-            <div className="flex flex-col gap-5 rounded-[28px] border border-slate-800/80 bg-slate-900/40 p-2 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-              <div className="hidden sm:block">
-                <p className="text-[11px] font-black uppercase tracking-[0.25em] text-slate-500">
-                  Workspace
-                </p>
-                <p className="mt-1 text-sm font-medium text-slate-300">
-                  Control all expenses and participants
-                </p>
-              </div>
-              <div className="grid grid-cols-3 items-center gap-1 rounded-2xl sm:flex bg-slate-950/60 border border-slate-800/60 p-1.5 shadow-inner">
+            <div className="flex items-center justify-between gap-4">
+              <div className="grid w-full grid-cols-3 items-center gap-1 rounded-2xl border border-slate-800 bg-slate-950/60 p-1.5 sm:flex sm:w-auto">
                 {["expenses", "members", "balances"].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
-                    className={`min-h-11 whitespace-nowrap px-1 rounded-[14px] text-[11px] font-black uppercase transition-all sm:px-5 sm:text-xs sm:tracking-widest duration-300 ${activeTab === tab
+                    className={`min-h-11 whitespace-nowrap px-1 rounded-[14px] text-[13px] font-semibold transition-colors sm:px-5 sm:text-sm duration-300 ${activeTab === tab
                       ? "bg-slate-800 text-emerald-400 shadow-[0_0_15px_rgba(0,0,0,0.3)] border border-slate-700/50"
-                      : "text-slate-500 hover:text-white hover:bg-slate-800/30"
+                      : "text-slate-400 hover:text-white hover:bg-slate-800/30"
                       }`}
                   >
                     {tab === "expenses"
@@ -1102,6 +1173,15 @@ export default function BillDetail() {
                   </button>
                 ))}
               </div>
+              {canAddExpense && (
+                <button
+                  onClick={openAddExpense}
+                  className="hidden min-h-12 items-center gap-2 rounded-2xl bg-emerald-500 px-5 text-sm font-bold text-black transition hover:bg-emerald-400 sm:inline-flex"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Expense
+                </button>
+              )}
             </div>
 
             <AnimatePresence mode="wait">
@@ -1115,29 +1195,14 @@ export default function BillDetail() {
                   transition={{ duration: 0.15 }}
                   className="space-y-3"
                 >
-                  {isHost && !isArchived && (
-                    <DashedAddButton
-                      onClick={() => {
-                        setExpenseForm({
-                          ...EXPENSE_FORM_DEFAULT,
-                          paid_by: user?.id || "",
-                        });
-                        setCustomSplits({});
-                        setShowAddExpense(true);
-                      }}
-                      icon={Plus}
-                      label="Add Expense"
-                    />
-                  )}
-
                   {expenses.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-slate-800/70 bg-slate-950/40 py-16 text-center">
                       <div className="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center mx-auto mb-3">
-                        <Receipt className="w-5 h-5 text-slate-600" />
+                        <Receipt className="w-5 h-5 text-slate-400" />
                       </div>
-                      <p className="text-slate-500 text-sm">No expenses yet</p>
-                      <p className="text-slate-600 text-xs mt-1">
-                        Add one to get started
+                      <p className="text-slate-400 text-sm">No expenses yet</p>
+                      <p className="text-slate-400 text-xs mt-1">
+                        {canAddExpense ? "Add the first one to see who owes what." : "The host can add them."}
                       </p>
                     </div>
                   ) : (
@@ -1165,7 +1230,7 @@ export default function BillDetail() {
                                    <Clock className="w-3.5 h-3.5" />
                                    {expense.expense_date ? new Date(expense.expense_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : new Date(expense.created_at).toLocaleDateString()}
                                 </span>
-                                <span className="flex items-center gap-1.5 text-slate-500">
+                                <span className="flex items-center gap-1.5 text-slate-400">
                                    <User className="w-3.5 h-3.5" />
                                    {getPayerName(expense.paid_by)}
                                 </span>
@@ -1178,10 +1243,10 @@ export default function BillDetail() {
                           <div className="flex items-center gap-3 flex-shrink-0 pl-2">
                             <div className="text-right">
                                <p className="text-lg font-black tracking-tight text-white group-hover:text-emerald-400 transition-colors">
-                                 ₱{Number(expense.amount).toFixed(2)}
+                                 {formatMoney(expense.amount)}
                                </p>
                             </div>
-                            <div className="hidden h-8 w-8 items-center justify-center rounded-lg bg-slate-800/50 sm:flex text-slate-600 group-hover:bg-emerald-500/20 group-hover:text-emerald-400 transition-all">
+                            <div className="hidden h-8 w-8 items-center justify-center rounded-lg bg-slate-800/50 sm:flex text-slate-400 group-hover:bg-emerald-500/20 group-hover:text-emerald-400 transition-all">
                                <ChevronRight className="w-4 h-4" />
                             </div>
                           </div>
@@ -1258,7 +1323,7 @@ export default function BillDetail() {
                             <p className="text-sm font-semibold text-white truncate">
                               {name}
                             </p>
-                            <p className="text-xs text-slate-500 truncate">
+                            <p className="text-xs text-slate-400 truncate">
                               {contact}
                             </p>
                           </div>
@@ -1281,7 +1346,7 @@ export default function BillDetail() {
                               <button
                                 onClick={() => confirmRemoveMember(member)}
                                 aria-label={`Remove ${name}`}
-                                className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-red-950 text-slate-600 hover:text-red-400 transition"
+                                className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-red-950 text-slate-400 hover:text-red-400 transition"
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
@@ -1306,7 +1371,7 @@ export default function BillDetail() {
                 >
                   {/* Summary of member balances */}
                   <div>
-                    <h3 className="text-sm font-semibold text-white mb-3">Net Balances</h3>
+                    <h3 className="text-sm font-semibold text-white mb-3">Balances</h3>
                     <div className="grid gap-3 sm:grid-cols-2">
                       {balances.map(b => (
                         <div key={b.key} className="flex items-center justify-between p-4 rounded-2xl border border-slate-800/80 bg-slate-900/50">
@@ -1320,11 +1385,11 @@ export default function BillDetail() {
                           </div>
                           <div className="text-right flex-shrink-0">
                             {b.net > 0.01 ? (
-                              <p className="text-sm font-bold text-emerald-400">+₱{Math.abs(b.net).toFixed(2)}</p>
+                              <p className="text-sm font-bold text-emerald-400">+{formatMoney(Math.abs(b.net))}</p>
                             ) : b.net < -0.01 ? (
-                              <p className="text-sm font-bold text-rose-400">-₱{Math.abs(b.net).toFixed(2)}</p>
+                              <p className="text-sm font-bold text-rose-400">-{formatMoney(Math.abs(b.net))}</p>
                             ) : (
-                              <p className="text-sm font-bold text-slate-500">Settled</p>
+                              <p className="text-sm font-bold text-slate-400">Settled</p>
                             )}
                           </div>
                         </div>
@@ -1336,7 +1401,7 @@ export default function BillDetail() {
                   <div>
                     <h3 className="text-sm font-semibold text-white mb-3">How to Settle Up</h3>
                     {settlements.length === 0 ? (
-                      <div className="rounded-2xl border border-slate-800 border-dashed bg-slate-900/30 p-8 text-center text-slate-500 text-sm">
+                      <div className="rounded-2xl border border-slate-800 border-dashed bg-slate-900/30 p-8 text-center text-slate-400 text-sm">
                         All balances are settled!
                       </div>
                     ) : (
@@ -1349,14 +1414,51 @@ export default function BillDetail() {
                               <span className="text-xs uppercase tracking-wider text-emerald-500/80 sm:hidden">pays</span>
                               <p className="text-sm font-medium text-emerald-300">{getMemberName(s.to)}</p>
                             </div>
-                            <p className="mt-2 sm:mt-0 text-base font-bold text-white">
-                              ₱{s.amount.toFixed(2)}
-                            </p>
+                            <div className="mt-2 flex items-center justify-between gap-4 sm:mt-0">
+                              <p className="text-base font-bold text-white">{formatMoney(s.amount)}</p>
+                              {canMarkPayment(memberKey(s.from), memberKey(s.to)) && (
+                                <button
+                                  onClick={() => markPaid(s)}
+                                  disabled={savingPayment !== null}
+                                  className="min-h-11 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-black transition hover:bg-emerald-400 disabled:opacity-60"
+                                >
+                                  {savingPayment === `${memberKey(s.from)}-${memberKey(s.to)}` ? "Saving..." : "Mark as paid"}
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
+
+                  {payments.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-white mb-3">Payments</h3>
+                      <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800">
+                        {payments.map((payment) => (
+                          <li key={payment.id} className="flex items-center justify-between gap-3 p-4">
+                            <div className="min-w-0 text-sm">
+                              <p className="text-slate-200">
+                                {getPayerName(payment.from_id)} paid {getPayerName(payment.to_id)}{" "}
+                                <strong className="text-white">{formatMoney(payment.amount)}</strong>
+                              </p>
+                              <p className="mt-0.5 text-xs text-slate-400">{formatDate(payment.created_at)}</p>
+                            </div>
+                            {canMarkPayment(payment.from_id, payment.to_id) && (
+                              <button
+                                onClick={() => undoPayment(payment)}
+                                disabled={savingPayment !== null}
+                                className="min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:opacity-60"
+                              >
+                                Undo
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1364,46 +1466,6 @@ export default function BillDetail() {
 
           {/* Side column */}
           <div className="space-y-4">
-            <div className="rounded-[28px] border border-slate-800/80 bg-slate-950/40 p-6 shadow-lg shadow-black/20">
-              <p className="text-[11px] font-black uppercase tracking-[0.3em] text-slate-500">
-                Bill Stats
-              </p>
-              <div className="mt-6 space-y-4">
-                {[
-                  { icon: Users, label: "Members", value: members.length, color: "text-blue-400" },
-                  { icon: Receipt, label: "Total Records", value: expenses.length, color: "text-emerald-400" },
-                  { icon: Wallet, label: "Avg / Member", value: `₱${averagePerMember.toFixed(2)}`, color: "text-amber-400" },
-                  { icon: Target, label: "Avg / Record", value: `₱${averagePerExpense.toFixed(2)}`, color: "text-cyan-400" },
-                ].map((stat, i) => (
-                   <div key={i} className="flex items-center justify-between group">
-                      <div className="flex items-center gap-3">
-                         <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900/80 border border-slate-800 text-slate-500 group-hover:text-white transition-colors">
-                            <stat.icon className="w-4 h-4" />
-                         </div>
-                         <span className="text-sm font-medium text-slate-400 group-hover:text-slate-300 transition-colors">{stat.label}</span>
-                      </div>
-                      <span className={`text-sm font-bold tracking-tight text-white`}>
-                        {stat.value}
-                      </span>
-                   </div>
-                ))}
-                
-                <div className="pt-2">
-                  <div className="flex items-center justify-between rounded-2xl bg-slate-900/60 border border-slate-800/60 p-3.5 mt-2">
-                    <span className="text-xs font-bold uppercase tracking-widest text-slate-500">Status</span>
-                    <span
-                      className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full ${isArchived
-                        ? "bg-slate-800 text-slate-400 border border-slate-700/50"
-                        : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                        }`}
-                    >
-                      {isArchived ? "Archived" : "Active"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
             {/* Category Analytics */}
             {expenses.length > 0 && categoryStats.length > 0 && (
               <motion.div 
@@ -1412,9 +1474,7 @@ export default function BillDetail() {
                 transition={{ duration: 0.4 }}
                 className="rounded-2xl border border-slate-800/70 bg-slate-900/60 p-5"
               >
-                <p className="text-xs uppercase tracking-[0.3em] text-slate-500 mb-6 font-semibold">
-                  Spending by Category
-                </p>
+                <h2 className="mb-6 text-sm font-semibold text-white">Spending by category</h2>
                 
                 <div className="flex items-center justify-center mb-8 mt-2">
                   <div className="relative w-44 h-44 drop-shadow-2xl">
@@ -1449,8 +1509,8 @@ export default function BillDetail() {
                     </svg>
                     {/* Center Text */}
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="text-[10px] text-slate-500 uppercase tracking-[0.2em] mb-0.5">Total</span>
-                      <span className="text-base font-bold text-white tracking-tight">₱{totalExpenses.toFixed(0)}</span>
+                      <span className="text-[10px] text-slate-400 uppercase tracking-[0.2em] mb-0.5">Total</span>
+                      <span className="text-sm font-bold text-white tracking-tight">{formatMoney(totalExpenses)}</span>
                     </div>
                   </div>
                 </div>
@@ -1466,8 +1526,8 @@ export default function BillDetail() {
                               </span>
                           </div>
                           <div className="flex items-center gap-3">
-                              <span className="font-semibold text-white">₱{stat.amount.toFixed(0)}</span>
-                              <span className="text-[11px] font-bold text-slate-500 w-8 text-right bg-slate-800/50 px-1 py-0.5 rounded-md">
+                              <span className="font-semibold text-white">{formatMoney(stat.amount)}</span>
+                              <span className="text-[11px] font-bold text-slate-400 w-8 text-right bg-slate-800/50 px-1 py-0.5 rounded-md">
                                 {stat.percentage.toFixed(0)}%
                               </span>
                           </div>
@@ -1479,6 +1539,19 @@ export default function BillDetail() {
           </div>
         </div>
       </div>
+      {/* On phones the main action stays within reach of the thumb */}
+      {canAddExpense && activeTab === "expenses" && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-[#050816] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden">
+          <button
+            onClick={openAddExpense}
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-bold text-black active:bg-emerald-400"
+          >
+            <Plus className="h-5 w-5" />
+            Add Expense
+          </button>
+        </div>
+      )}
+
       {/* ── Add Member Modal ── */}
       <AnimatePresence>
         {showAddMember && (
@@ -1501,18 +1574,18 @@ export default function BillDetail() {
                   </p>
                 )}
                 <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4" />
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
                   <input
                     type="text"
                     placeholder="Search by username..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     disabled={memberAddLocked}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500/50 text-sm"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm"
                   />
                 </div>
                 {searching && (
-                  <p className="text-xs text-slate-500 text-center py-2">
+                  <p className="text-xs text-slate-400 text-center py-2">
                     Searching...
                   </p>
                 )}
@@ -1529,7 +1602,7 @@ export default function BillDetail() {
                           <p className="text-sm font-medium text-white">
                             {profile.first_name} {profile.last_name}
                           </p>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-slate-400">
                             @{profile.username}
                           </p>
                         </div>
@@ -1543,7 +1616,7 @@ export default function BillDetail() {
                 {searchQuery.length >= 2 &&
                   !searching &&
                   searchResults.length === 0 && (
-                    <p className="text-xs text-slate-500 text-center py-4">
+                    <p className="text-xs text-slate-400 text-center py-4">
                       No users found
                     </p>
                   )}
@@ -1667,7 +1740,7 @@ export default function BillDetail() {
               {expenseModalMode === "edit" && (
                 <button
                   onClick={() => setExpenseModalMode("view")}
-                  className="text-xs text-slate-500 hover:text-slate-300 transition px-2"
+                  className="text-xs text-slate-400 hover:text-slate-300 transition px-2"
                 >
                   Cancel
                 </button>
@@ -1688,10 +1761,10 @@ export default function BillDetail() {
                           {selectedExpense.name}
                         </p>
                       </div>
-                      <p className="text-xs text-slate-500 mt-1">
+                      <p className="text-xs text-slate-400 mt-1">
                         {selectedExpense.expense_date ? new Date(selectedExpense.expense_date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : new Date(selectedExpense.created_at).toLocaleDateString()}
                       </p>
-                      <p className="text-xs text-slate-500 mt-1">
+                      <p className="text-xs text-slate-400 mt-1">
                         Paid by {getPayerName(selectedExpense.paid_by)} •{" "}
                         {selectedExpense.split_type === "equal"
                           ? "Split equally"
@@ -1699,22 +1772,22 @@ export default function BillDetail() {
                       </p>
                     </div>
                     <span className="text-xl font-bold text-emerald-400">
-                      ₱{Number(selectedExpense.amount).toFixed(2)}
+                      {formatMoney(selectedExpense.amount)}
                     </span>
                   </div>
                   {selectedExpense.notes && (
                     <div className="mt-4 pt-3 border-t border-slate-700/40 text-sm text-slate-300">
-                      <p className="text-xs text-slate-500 mb-1 font-semibold uppercase tracking-wider">Notes</p>
+                      <p className="text-xs text-slate-400 mb-1 font-semibold uppercase tracking-wider">Notes</p>
                       {selectedExpense.notes}
                     </div>
                   )}
                 </div>
 
                 <div>
-                  <p className="text-xs text-slate-500 mb-2">Split breakdown</p>
+                  <p className="text-xs text-slate-400 mb-2">Split breakdown</p>
                   <div className="space-y-2">
                     {expenseSplits.length === 0 ? (
-                      <p className="text-xs text-slate-600 text-center py-3">
+                      <p className="text-xs text-slate-400 text-center py-3">
                         No split data
                       </p>
                     ) : (
@@ -1734,7 +1807,7 @@ export default function BillDetail() {
                                   {memberName}
                                 </span>
                                 <span className="text-xs font-semibold text-white">
-                                  ₱{Number(split.amount).toFixed(2)}
+                                  {formatMoney(split.amount)}
                                 </span>
                               </div>
                               <div className="h-1 bg-slate-800 rounded-full overflow-hidden">
@@ -1784,7 +1857,7 @@ export default function BillDetail() {
                   <p className="text-xs text-slate-400 mt-2 leading-relaxed">
                     <span className="text-white font-medium">{selectedExpense?.name}</span>
                     {" — "}
-                    <span className="text-rose-300 font-semibold">₱{Number(selectedExpense?.amount).toFixed(2)}</span>
+                    <span className="text-rose-300 font-semibold">{formatMoney(selectedExpense?.amount)}</span>
                     <br />This will permanently remove this expense and all its splits.
                   </p>
                 </div>

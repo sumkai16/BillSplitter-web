@@ -84,7 +84,7 @@ function InputField({ icon: Icon, error, ...props }) {
         <Icon className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
         <input
           {...props}
-          className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800/70 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm transition"
+          className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800/70 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm transition"
         />
       </div>
       {error && <p className="mt-1 ml-1 text-xs text-red-400">{error}</p>}

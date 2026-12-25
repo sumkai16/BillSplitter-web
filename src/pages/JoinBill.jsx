@@ -267,7 +267,7 @@ export default function JoinBill() {
 
                         <p className="text-center text-sm text-slate-400 mt-8">
                             Have an account?{" "}
-                            <Link to="/login" className="text-emerald-400 font-semibold hover:text-emerald-300 transition">
+                            <Link to={code ? `/login?join=${encodeURIComponent(code)}` : "/login"} className="text-emerald-400 font-semibold hover:text-emerald-300 transition">
                                 Sign In
                             </Link>
                         </p>

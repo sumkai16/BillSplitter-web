@@ -43,7 +43,7 @@ export default function UpgradeModal({ open, onClose, limitType = 'bills' }) {
                             <button
                                 onClick={onClose}
                                 aria-label="Close"
-                                className="absolute top-3 right-3 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-500"
+                                className="absolute top-3 right-3 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-400"
                             >
                                 <X className="w-4 h-4" />
                             </button>

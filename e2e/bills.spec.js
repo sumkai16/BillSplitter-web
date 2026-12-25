@@ -18,7 +18,6 @@ test('create a bill from the dashboard, then rename it', async ({ page }) => {
   await page.getByPlaceholder('e.g. Dinner at Jollibee').fill('Jollibee')
   await modalSubmit(page, 'Create Bill').click()
   await expect(page.getByText('Bill created')).toBeVisible()
-  await page.getByText('Jollibee').last().click()
   await expect(page).toHaveURL(/\/bills\//)
 
   await page.getByRole('heading', { name: 'Jollibee' }).click()

@@ -1,7 +1,7 @@
 // Talks to the database directly with the public key, skipping the app's own checks.
 import { test, expect, admin, ok, createUser, createBill, publicClient, signedInClient, uid } from './helpers'
 
-const TABLES = ['profiles', 'guests', 'bills', 'bill_members', 'expenses', 'expense_splits', 'guest_sessions']
+const TABLES = ['profiles', 'guests', 'bills', 'bill_members', 'expenses', 'expense_splits', 'guest_sessions', 'payments']
 
 async function billWithExpense() {
   const [host, member] = await Promise.all([createUser('Host'), createUser('Member')])
@@ -165,4 +165,55 @@ test('a double click on join adds one member and shows no error', async () => {
   const client = await signedInClient(user)
   const results = await Promise.all([1, 2, 3].map(() => client.rpc('join_bill', { p_code: bill.code })))
   expect(results.map((r) => r.error)).toEqual([null, null, null])
+})
+
+test('only the two people involved can mark a debt paid, once, and undo it', async () => {
+  const { host, member, bill } = await billWithExpense() // member owes host 100
+  const other = await createUser('Other')
+  const [hostClient, memberClient, otherClient] = await Promise.all([host, member, other].map(signedInClient))
+  await ok(otherClient.rpc('join_bill', { p_code: bill.code }))
+  const pay = (client, amount, from = member.id, to = host.id) =>
+    client.rpc('record_payment', { p_bill: bill.id, p_from: from, p_to: to, p_amount: amount })
+
+  expect((await pay(publicClient(), 100)).error?.code).toBe('42501')
+  expect((await pay(otherClient, 100)).error?.message).toContain('Only the person')
+  expect((await hostClient.from('payments').select('id')).error?.code).toBe('42501')
+  for (const amount of [0, -5, 100.01, null]) {
+    expect((await pay(memberClient, amount)).error?.message, String(amount)).toContain('balances have changed')
+  }
+  expect((await pay(memberClient, 10, host.id, member.id)).error?.message).toContain('balances have changed')
+
+  const clicks = await Promise.all([1, 2, 3].map(() => pay(memberClient, 100)))
+  expect(clicks.filter((r) => !r.error)).toHaveLength(1)
+  const { payments } = await ok(hostClient.rpc('get_bill', { p_bill: bill.id }))
+  expect(payments).toHaveLength(1)
+  expect((await ok(memberClient.rpc('my_bills')))[0].net).toBe(0)
+
+  expect((await otherClient.rpc('undo_payment', { p_payment: payments[0].id })).error?.message).toContain('Only the person')
+  await ok(hostClient.rpc('undo_payment', { p_payment: payments[0].id }))
+  expect((await ok(memberClient.rpc('my_bills')))[0].net).toBe(-100)
+})
+
+test('the host marks payments for a guest, but not between two other members', async () => {
+  const [host, member] = await Promise.all([createUser('Host'), createUser('Member')])
+  const bill = await createBill(host, [member])
+  await joinGuest(publicClient(), bill)
+  const [hostClient, memberClient] = await Promise.all([host, member].map(signedInClient))
+  const { members } = await ok(hostClient.rpc('get_bill', { p_bill: bill.id }))
+  const guest = members.find((m) => m.guest_id).guest_id
+  const expense = await ok(admin.from('expenses')
+    .insert({ bill_id: bill.id, name: 'x', amount: 50, paid_by: member.id }).select().single())
+  await ok(admin.from('expense_splits').insert({ expense_id: expense.id, user_id: guest, amount: 50 }))
+  await ok(hostClient.rpc('record_payment', { p_bill: bill.id, p_from: guest, p_to: member.id, p_amount: 50 }))
+  const { payments } = await ok(memberClient.rpc('get_bill', { p_bill: bill.id }))
+  await ok(memberClient.rpc('undo_payment', { p_payment: payments[0].id }))
+
+  const [a, b, c] = await Promise.all(['A', 'B', 'C'].map(createUser))
+  const second = await createBill(a, [b, c])
+  const debt = await ok(admin.from('expenses')
+    .insert({ bill_id: second.id, name: 'x', amount: 50, paid_by: b.id }).select().single())
+  await ok(admin.from('expense_splits').insert({ expense_id: debt.id, user_id: c.id, amount: 50 }))
+  expect((await (await signedInClient(a)).rpc('record_payment', {
+    p_bill: second.id, p_from: c.id, p_to: b.id, p_amount: 50,
+  })).error?.message).toContain('Only the person')
 })

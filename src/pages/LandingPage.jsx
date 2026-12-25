@@ -172,7 +172,7 @@ function Hero({ isAuthenticated }) {
                         if (section) section.scrollIntoView({ behavior: "smooth" });
                     }}
                 >
-                    <ChevronDown className="w-6 h-6 text-slate-500 hover:text-emerald-400" />
+                    <ChevronDown className="w-6 h-6 text-slate-400 hover:text-emerald-400" />
                 </motion.div>
 
             </div>
@@ -348,7 +348,7 @@ function Footer() {
 
                 </nav>
 
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-400">
                     © {new Date().getFullYear()} BillSplitter. All rights reserved.
                 </p>
 

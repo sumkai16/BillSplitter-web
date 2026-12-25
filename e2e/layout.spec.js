@@ -47,14 +47,15 @@ for (const viewport of PHONES) {
         await expect(page.locator('h1:visible, h2:visible').first()).toBeVisible()
         await expectNoSidewaysScroll(page, path)
       }
-      await expect(page.getByText('₱123456.75').first()).toBeVisible()
-      await expectInsideScreen(page, page.getByText('₱123456.75').first())
+      await expect(page.getByText('₱123,456.75').first()).toBeVisible()
+      await expectInsideScreen(page, page.getByText('₱123,456.75').first())
+      await expect(page.getByRole('button', { name: 'Add Expense' })).toBeInViewport({ ratio: 1 })
       for (const tab of [/^Members/, /^Balances/]) {
         await page.getByRole('button', { name: tab }).click()
         await expectInsideScreen(page, page.getByRole('button', { name: tab }))
         await expectNoSidewaysScroll(page, String(tab))
       }
-      await expectInsideScreen(page, page.getByText('+₱85304.50'))
+      await expectInsideScreen(page, page.getByText('+₱85,304.50'))
     })
 
     test('add expense with a custom split can be scrolled to its button', async ({ page }) => {
