@@ -9,15 +9,7 @@ import UpgradeModal from "../components/UpgradeModal";
 import { useLimits } from "../hooks/useLimits";
 import { formatDate, formatMoney } from "../lib/format";
 import { supabase } from "../lib/supabase";
-
-const TOAST_STYLE = {
-  style: {
-    background: "#1e293b",
-    color: "#fff",
-    border: "1px solid #334155",
-    fontSize: "13px",
-  },
-};
+import { TOAST_STYLE } from "../lib/toast";
 
 const SEARCH_FROM = 5; // search and sorting only appear once there are this many bills
 
@@ -127,7 +119,7 @@ export default function Dashboard() {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-[#050816] text-white">
+    <div className="min-h-screen bg-page text-white">
       <Toaster position="top-center" toastOptions={TOAST_STYLE} />
 
       <PageNavbar
@@ -135,10 +127,10 @@ export default function Dashboard() {
         right={
           <>
             <NavbarButton onClick={() => navigate("/archive")}>Archive</NavbarButton>
-            <NavbarButton onClick={() => navigate("/profile")} aria-label="Profile" title="Profile" className="h-[42px]">
+            <NavbarButton onClick={() => navigate("/profile")} aria-label="Profile" title="Profile" className="w-11 px-0!">
               <User className="h-4 w-4" />
             </NavbarButton>
-            <NavbarButton onClick={signOut} tone="danger">
+            <NavbarButton onClick={signOut}>
               Sign out
             </NavbarButton>
           </>
@@ -165,14 +157,14 @@ export default function Dashboard() {
               <div className="grid grid-cols-2 gap-3 md:flex">
                 <button
                   onClick={handleOpenCreateBill}
-                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 text-sm font-bold text-black transition hover:bg-emerald-400"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400"
                 >
                   <Plus className="h-4 w-4" />
                   New Bill
                 </button>
                 <button
                   onClick={() => navigate("/join")}
-                  className="min-h-12 rounded-2xl border border-slate-700 px-5 text-sm font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-900"
+                  className="min-h-12 rounded-xl border border-slate-700 px-5 text-sm font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-900"
                 >
                   Join a Bill
                 </button>
@@ -208,7 +200,7 @@ export default function Dashboard() {
             </div>
 
             {visibleBills.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-700 px-6 py-14 text-center">
+              <div className="rounded-2xl border border-slate-800 bg-slate-900 px-6 py-14 text-center">
                 <p className="text-lg font-semibold">
                   {loadError ? "Your bills didn't load" : bills.length ? "No bills match your search" : "No bills yet"}
                 </p>
@@ -226,7 +218,7 @@ export default function Dashboard() {
                   <div
                     key={bill.id}
                     onClick={() => navigate(`/bills/${bill.id}`)}
-                    className="group flex cursor-pointer items-center gap-4 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 transition hover:border-emerald-500/40 hover:bg-slate-900 sm:px-6 sm:py-5"
+                    className="group flex cursor-pointer items-center gap-4 rounded-2xl border border-slate-800 bg-slate-900 p-4 transition hover:border-slate-600 sm:px-6 sm:py-5"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

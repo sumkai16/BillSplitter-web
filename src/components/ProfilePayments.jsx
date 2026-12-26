@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Trash2, Wallet } from "lucide-react";
+import { ImagePlus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import { shrinkImage } from "../lib/image";
 import { supabase } from "../lib/supabase";
@@ -67,16 +67,11 @@ export default function ProfilePayments({ profile, onSaved }) {
       ref={sectionRef}
       onSubmit={save}
       aria-labelledby="payment-details"
-      className="scroll-mt-24 rounded-[30px] border border-slate-800/80 bg-slate-900/60 p-5 shadow-lg shadow-slate-950/30 sm:p-8 lg:col-span-2"
+      className="scroll-mt-24 rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-8"
     >
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-800 text-emerald-400">
-          <Wallet className="h-5 w-5" />
-        </div>
-        <div>
-          <h3 id="payment-details" className="text-lg font-bold tracking-tight text-white">Payment details</h3>
-          <p className="text-sm text-slate-400">Shown only to people who owe you, on bills you host, join or add an expense to.</p>
-        </div>
+      <div className="mb-6">
+        <h2 id="payment-details" className="text-lg font-semibold text-white">Payment details</h2>
+        <p className="mt-1 text-sm text-slate-300">Shown only to people who owe you, on bills you host, join or add an expense to.</p>
       </div>
 
       <div className="grid gap-5 md:grid-cols-2">
@@ -111,7 +106,7 @@ export default function ProfilePayments({ profile, onSaved }) {
       <button
         type="submit"
         disabled={!isDirty || saving || readingQr}
-        className="mt-6 min-h-12 w-full rounded-2xl bg-emerald-500 px-8 text-sm font-bold text-black transition hover:bg-emerald-400 disabled:opacity-40 sm:w-auto"
+        className="mt-6 min-h-12 w-full rounded-xl bg-emerald-500 px-8 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-40 sm:w-auto"
       >
         {saving ? "Saving..." : "Update payment details"}
       </button>
@@ -129,7 +124,7 @@ function NumberField({ label, value, onChange }) {
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="0917 123 4567"
-        className="mt-2 min-h-12 w-full rounded-[14px] border border-slate-800/80 bg-slate-950/50 px-4 text-base font-normal text-white placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+        className="mt-2 min-h-12 w-full rounded-xl border border-slate-700 bg-slate-800 px-4 text-base font-normal text-white placeholder-slate-500 focus:border-emerald-500/50 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
       />
     </label>
   );

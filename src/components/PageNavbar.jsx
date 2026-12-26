@@ -2,19 +2,18 @@ import { Link } from "react-router-dom";
 
 const TONE_STYLES = {
   default:
-    "border-slate-800/60 bg-slate-900/40 text-slate-300 hover:border-emerald-500/30 hover:bg-emerald-500/5 hover:text-emerald-300",
+    "border-slate-700 text-slate-200 hover:border-slate-500 hover:bg-slate-800",
   subtle:
-    "border-transparent bg-transparent text-slate-400 hover:text-slate-200 hover:bg-slate-900/40",
-  danger:
-    "border-rose-500/20 bg-rose-500/5 text-rose-300 hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-200",
+    "border-transparent bg-transparent text-slate-300 hover:text-white",
   primary:
-    "border-emerald-400/50 bg-emerald-500 text-emerald-950 hover:bg-emerald-400 hover:border-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.3)]",
+    "border-transparent bg-emerald-500 text-slate-950 hover:bg-emerald-400",
 };
 
 export function BrandLogo({ to = "/", className = "" }) {
   return (
-    <Link to={to} className={`flex shrink-0 items-center group ${className}`}>
-      <img src="/hlogo.webp" width="447" height="120" alt="Splitify" className="h-8 w-auto max-w-none object-contain sm:h-10 transition-transform duration-300 group-hover:scale-[1.02]" />
+    <Link to={to} className={`flex shrink-0 items-center ${className}`}>
+      {/* The picture has empty space on its left, which the margin takes away */}
+      <img src="/hlogo.webp" width="447" height="120" alt="Splitify" className="-ml-[13px] h-8 w-auto max-w-none object-contain sm:-ml-[17px] sm:h-10" />
     </Link>
   );
 }
@@ -29,7 +28,7 @@ export function NavbarLink({
   return (
     <Link
       to={to}
-      className={`relative inline-flex items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold whitespace-nowrap max-[359px]:px-2 sm:px-4 transition-all duration-200 ${TONE_STYLES[tone]} ${className}`}
+      className={`relative inline-flex min-h-11 items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold whitespace-nowrap max-[359px]:px-2 sm:px-4 transition-colors ${TONE_STYLES[tone]} ${className}`}
       {...props}
     >
       {children}
@@ -45,7 +44,7 @@ export function NavbarButton({
 }) {
   return (
     <button
-      className={`relative inline-flex items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold whitespace-nowrap max-[359px]:px-2 sm:px-4 transition-all duration-200 ${TONE_STYLES[tone]} ${className}`}
+      className={`relative inline-flex min-h-11 items-center justify-center rounded-xl border px-3 py-2.5 text-sm font-semibold whitespace-nowrap max-[359px]:px-2 sm:px-4 transition-colors ${TONE_STYLES[tone]} ${className}`}
       {...props}
     >
       {children}
@@ -72,10 +71,10 @@ export default function PageNavbar({
 
   return (
     <header
-      className={`${positionClass} z-50 border-b border-slate-800/60 bg-slate-950/70 backdrop-blur-2xl ${className}`}
+      className={`${positionClass} z-50 border-b border-slate-800 bg-page ${className}`}
     >
       <div
-        className={`mx-auto flex min-h-16 ${maxWidthClass} items-center justify-between gap-3 px-4 py-3 sm:min-h-20 sm:gap-4 sm:px-8 ${innerClassName}`}
+        className={`mx-auto flex min-h-16 ${maxWidthClass} items-center justify-between gap-3 px-4 py-3 sm:min-h-18 sm:gap-4 sm:px-8 ${innerClassName}`}
       >
         <div className="min-w-0 flex items-center gap-6">{left}</div>
         {center ? <div className="hidden min-w-0 items-center gap-6 md:flex">{center}</div> : <div className="flex-1" />} 

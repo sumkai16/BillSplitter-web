@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
-import { Share2, UserCircle, Wallet } from "lucide-react";
+import { Share2, Wallet } from "lucide-react";
 import toast from "react-hot-toast";
+import Avatar from "./Avatar";
 import PayAmountModal from "./PayAmountModal";
 import PayQrModal from "./PayQrModal";
 import PaySettlement from "./PaySettlement";
@@ -104,7 +105,7 @@ export default function BalancesTab({
     <div className="space-y-6">
       <section>
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-white">How to Settle Up</h3>
+          <h3 className="font-semibold text-white">How to Settle Up</h3>
           {expenses.length > 0 && (
             <button
               onClick={shareSummary}
@@ -116,8 +117,8 @@ export default function BalancesTab({
           )}
         </div>
         {settlements.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/30 p-8 text-center text-sm text-slate-400">
-            All balances are settled!
+          <div className="rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center text-slate-300">
+            Everyone is settled up.
           </div>
         ) : (
           <div className="space-y-3">
@@ -125,7 +126,7 @@ export default function BalancesTab({
             {isOwed && userId && !viewer?.pay && (
               <Link
                 to="/profile#payment-details"
-                className="flex min-h-11 items-center gap-3 rounded-2xl border border-slate-700 bg-slate-900/50 p-4 text-sm text-slate-300 transition hover:border-slate-500"
+                className="flex min-h-11 items-center gap-3 rounded-2xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300 transition hover:border-slate-500"
               >
                 <Wallet className="h-5 w-5 shrink-0 text-emerald-300" />
                 <span>
@@ -135,7 +136,7 @@ export default function BalancesTab({
               </Link>
             )}
             {isOwed && userId && viewer?.pay && !viewer.shares_pay && !isArchived && (
-              <div className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-900/50 p-4 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-900 p-4 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
                 <span>Your GCash or Maya details are hidden here, because someone else added you to this bill.</span>
                 <button
                   onClick={() => savePayment(supabase.rpc("share_pay", { p_bill: bill.id }), "People who owe you here can now see them")}
@@ -147,7 +148,7 @@ export default function BalancesTab({
               </div>
             )}
             {mine.length > 0 && others.length > 0 && (
-              <h4 className="pt-2 text-xs font-semibold text-slate-400">Between other people</h4>
+              <h4 className="pt-2 text-sm font-medium text-slate-300">Between other people</h4>
             )}
             {others.length > 0 && <ul className="space-y-3">{others.map(renderSettlement)}</ul>}
           </div>
@@ -155,40 +156,31 @@ export default function BalancesTab({
       </section>
 
       <section>
-        <h3 className="mb-3 text-sm font-semibold text-white">Balances</h3>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <h3 className="mb-3 font-semibold text-white">Balances</h3>
+        <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
           {sortedBalances.map((b) => (
-            <div
-              key={b.key}
-              className={`flex items-center justify-between rounded-2xl border bg-slate-900/50 p-4 ${
-                b.key === viewerId ? "border-slate-500" : "border-slate-800/80"
-              }`}
-            >
-              <div className="flex min-w-0 items-center gap-3 pr-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-800">
-                  <UserCircle className="h-5 w-5 text-slate-400" />
-                </div>
-                <p className="truncate text-sm font-medium text-white">
-                  {b.key === viewerId && <span className="text-emerald-300">You · </span>}
-                  {personName(b.member)}
-                </p>
-              </div>
+            <li key={b.key} className="flex items-center gap-3 p-4 sm:px-5">
+              <Avatar member={b.member} />
+              <p className="min-w-0 flex-1 truncate font-medium text-white">
+                {b.key === viewerId && <span className="text-slate-400">You · </span>}
+                {personName(b.member)}
+              </p>
               <p
-                className={`shrink-0 text-sm font-bold ${
-                  b.net > 0 ? "text-emerald-400" : b.net < 0 ? "text-rose-400" : "text-slate-400"
+                className={`shrink-0 font-semibold ${
+                  b.net > 0 ? "text-emerald-400" : b.net < 0 ? "text-rose-300" : "text-slate-400"
                 }`}
               >
                 {b.net === 0 ? "Settled" : `${b.net > 0 ? "+" : "-"}${formatMoney(Math.abs(b.net))}`}
               </p>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
 
       {payments.length > 0 && (
         <section>
-          <h3 className="mb-3 text-sm font-semibold text-white">Payments</h3>
-          <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800">
+          <h3 className="mb-3 font-semibold text-white">Payments</h3>
+          <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
             {payments.map((payment) => (
               <li key={payment.id} className="flex items-center justify-between gap-3 p-4">
                 <div className="min-w-0 text-sm">

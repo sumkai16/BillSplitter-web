@@ -54,7 +54,7 @@ export default function PayAmountModal({ settlement, saving, onSave, onClose }) 
         <button
           type="submit"
           disabled={saving}
-          className="mt-5 min-h-12 w-full rounded-xl bg-emerald-500 text-sm font-bold text-black transition hover:bg-emerald-400 disabled:opacity-60"
+          className="mt-5 min-h-12 w-full rounded-xl bg-emerald-500 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
         >
           {saving ? "Saving..." : "Save payment"}
         </button>

@@ -118,7 +118,7 @@ export function ReceiptRetry({ expenseId, image, guestToken, onDone }) {
           type="button"
           onClick={retry}
           disabled={saving}
-          className="min-h-11 flex-1 rounded-xl bg-emerald-500 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
+          className="min-h-11 flex-1 rounded-xl bg-emerald-500 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
         >
           {saving ? "Trying..." : "Try again"}
         </button>

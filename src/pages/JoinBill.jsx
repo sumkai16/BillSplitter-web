@@ -1,60 +1,19 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
-import toast, { Toaster } from "react-hot-toast";
-import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
+import toast from "react-hot-toast";
+import AuthShell from "../components/AuthShell";
+import SubmitButton from "../components/SubmitButton";
 import { useAuth } from "../context/AuthContext";
 import { getGuestToken, saveGuestSession } from "../lib/guestSession";
 import { withInvite } from "../lib/invite";
 import { personName, splitName, userMessage } from "../lib/people";
 import { supabase } from "../lib/supabase";
 
-const TOAST_STYLE = {
-    style: { background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }
-};
-
 const INPUT = "w-full px-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-base transition";
 const TEXT_LINK = "inline-flex min-h-11 items-center px-2 text-sm font-semibold text-emerald-400 transition hover:text-emerald-300";
 
-function PageShell({ code, children }) {
-    return (
-        <div className="min-h-screen bg-gradient-to-br from-black via-slate-900 to-black flex items-center justify-center px-4 pt-24 pb-6 text-white">
-            <Toaster position="top-center" toastOptions={TOAST_STYLE} />
-            <PageNavbar
-                fixed
-                maxWidthClass="max-w-6xl"
-                className="border-transparent bg-transparent backdrop-blur-0"
-                left={<BrandLogo to="/landing" />}
-                right={
-                    <>
-                        <NavbarLink to="/landing" tone="subtle">Home</NavbarLink>
-                        <NavbarLink to={withInvite("/login", code)} tone="subtle">Sign In</NavbarLink>
-                    </>
-                }
-            />
-            <motion.div
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4 }}
-                className="bg-slate-900/90 backdrop-blur-xl rounded-3xl shadow-2xl border border-slate-800 w-full max-w-md p-6 sm:p-8"
-            >
-                {children}
-            </motion.div>
-        </div>
-    );
-}
-
-function SubmitButton({ loading, loadingLabel, children }) {
-    return (
-        <button
-            type="submit"
-            disabled={loading}
-            className="w-full min-h-12 bg-emerald-500 hover:bg-emerald-400 text-black rounded-xl font-semibold flex items-center justify-center gap-2 transition disabled:opacity-70"
-        >
-            {loading ? loadingLabel : <>{children} <ArrowRight className="w-4 h-4" /></>}
-        </button>
-    );
+function PageShell({ code, ...props }) {
+    return <AuthShell link={{ to: withInvite("/login", code), label: "Sign In" }} {...props} />;
 }
 
 /** Without a link: ask for the code first. */
@@ -67,7 +26,7 @@ function CodeForm({ initialCode, error, onSubmit }) {
     };
     return (
         <form onSubmit={handleSubmit}>
-            <h1 className="text-center text-2xl font-bold">Join a Bill</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Join a Bill</h1>
             <label htmlFor="invite-code" className="mt-6 mb-2 block text-sm text-slate-300">Invite code from your friend</label>
             <input
                 id="invite-code"
@@ -129,8 +88,8 @@ function EmailForm({ code, onJoined, onBack }) {
                     <Link to={withInvite('/login', code)} className="font-semibold underline underline-offset-4">Sign in to join</Link>
                 </p>
             )}
-            <div className="mt-4"><SubmitButton loading={loading} loadingLabel="Checking...">Continue</SubmitButton></div>
-            <button type="button" onClick={onBack} className={`${TEXT_LINK} mt-3 w-full justify-center`}>Back</button>
+            <div className="mt-4"><SubmitButton busy={loading} busyLabel="Checking...">Continue</SubmitButton></div>
+            <button type="button" onClick={onBack} className={`${TEXT_LINK} -ml-2 mt-3`}>Back</button>
         </form>
     );
 }
@@ -236,14 +195,14 @@ export default function JoinBill() {
 
     return (
         <PageShell code={code}>
-            <div className="mb-6 text-center">
+            <div className="mb-6">
                 <p className="text-sm text-slate-400">You're invited to</p>
-                <h1 className="mt-1 text-2xl font-bold [overflow-wrap:anywhere]">{invite.name}</h1>
+                <h1 className="mt-1 text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">{invite.name}</h1>
             </div>
 
             {user ? (
                 <form onSubmit={joinWithAccount}>
-                    <SubmitButton loading={joining} loadingLabel="Joining...">Join</SubmitButton>
+                    <SubmitButton busy={joining} busyLabel="Joining...">Join</SubmitButton>
                 </form>
             ) : byEmail ? (
                 <EmailForm code={code} onJoined={openAsGuest} onBack={() => setByEmail(false)} />
@@ -279,16 +238,16 @@ export default function JoinBill() {
                             onChange={(e) => setName(e.target.value)}
                             className={INPUT}
                         />
-                        <div className="mt-4"><SubmitButton loading={joining} loadingLabel="Joining...">Join</SubmitButton></div>
+                        <div className="mt-4"><SubmitButton busy={joining} busyLabel="Joining...">Join</SubmitButton></div>
                     </form>
 
-                    <div className="mt-6 flex flex-col items-center">
-                        <p className="flex flex-wrap items-center justify-center text-sm text-slate-400">
+                    <div className="mt-5 flex flex-col items-start">
+                        <p className="-ml-2 flex flex-wrap items-center text-sm text-slate-400">
                             <Link to={withInvite('/login', code)} className={TEXT_LINK}>Sign in</Link>
                             or
                             <Link to={withInvite('/register', code)} className={TEXT_LINK}>create an account</Link>
                         </p>
-                        <button type="button" onClick={() => setByEmail(true)} className="min-h-11 px-2 text-sm text-slate-400 underline underline-offset-4 transition hover:text-white">
+                        <button type="button" onClick={() => setByEmail(true)} className="min-h-11 text-sm text-slate-300 underline underline-offset-4 transition hover:text-white">
                             Joined before with an email?
                         </button>
                     </div>

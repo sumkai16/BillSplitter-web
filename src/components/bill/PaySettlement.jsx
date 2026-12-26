@@ -12,11 +12,7 @@ export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchi
   return (
     <li
       className={`rounded-2xl border p-4 ${
-        isDebt
-          ? "border-rose-400/40 bg-rose-950/20"
-          : isCredit
-            ? "border-emerald-500/40 bg-emerald-950/20"
-            : "border-slate-800 bg-slate-900/50"
+        isDebt || isCredit ? "border-slate-600 bg-slate-800" : "border-slate-800 bg-slate-900"
       }`}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -39,7 +35,7 @@ export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchi
               <button
                 onClick={onRemind}
                 aria-label={`Remind ${personName(from)}`}
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-white transition hover:border-slate-400 hover:bg-slate-800"
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-white transition hover:border-slate-400 hover:bg-slate-700"
               >
                 <Bell className="h-4 w-4" />
                 Remind
@@ -49,7 +45,11 @@ export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchi
               <button
                 onClick={onMarkPaid}
                 disabled={disabled}
-                className="min-h-11 flex-1 whitespace-nowrap rounded-xl bg-emerald-500 px-4 text-sm font-bold text-black transition hover:bg-emerald-400 disabled:opacity-60"
+                className={`min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-semibold transition disabled:opacity-60 ${
+                  isDebt || isCredit
+                    ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                    : "border border-slate-600 text-white hover:border-slate-400 hover:bg-slate-800"
+                }`}
               >
                 Mark as paid
               </button>

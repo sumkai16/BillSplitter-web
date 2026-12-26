@@ -104,8 +104,8 @@ test('register rejects an email or username already in use', async ({ page }) =>
 test('wrong password shows an error', async ({ page }) => {
   const user = await createUser()
   await page.goto('/login')
-  await page.getByPlaceholder('Email or username').fill(user.email)
-  await page.getByPlaceholder('Password').fill('Wrong123!')
+  await page.getByLabel('Email or username').fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill('Wrong123!')
   await page.locator('button[type=submit]').click()
   await expect(page.getByText('Incorrect email, username or password')).toBeVisible()
 })
@@ -128,19 +128,19 @@ for (const path of ['/dashboard', '/archive', '/profile']) {
 test('forgot password: reset by email, then log in with the new password', async ({ page }) => {
   const user = await createUser()
   await page.goto('/forgot-password')
-  await page.getByPlaceholder('Email address').fill(user.email)
+  await page.getByLabel('Email address').fill(user.email)
   await page.locator('button[type=submit]').click()
   await page.goto(await emailLink(user.email))
   await expect(page).toHaveURL(/\/reset-password/)
-  await page.getByPlaceholder('New password', { exact: true }).fill('NewPassw0rd!')
-  await page.getByPlaceholder('Confirm new password').fill('NewPassw0rd!')
+  await page.getByLabel('New password', { exact: true }).fill('NewPassw0rd!')
+  await page.getByLabel('Confirm new password').fill('NewPassw0rd!')
   await page.locator('button[type=submit]').click()
   await expect(page.getByText('Password updated successfully!')).toBeVisible()
 
   await page.evaluate(() => localStorage.clear())
   await page.goto('/login')
-  await page.getByPlaceholder('Email or username').fill(user.email)
-  await page.getByPlaceholder('Password').fill('NewPassw0rd!')
+  await page.getByLabel('Email or username').fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill('NewPassw0rd!')
   await page.locator('button[type=submit]').click()
   await expect(page).toHaveURL(/\/dashboard/)
 })
@@ -148,9 +148,9 @@ test('forgot password: reset by email, then log in with the new password', async
 test('forgot password accepts the email in any letter case', async ({ page }) => {
   const user = await createUser()
   await page.goto('/forgot-password')
-  await page.getByPlaceholder('Email address').fill(user.email.toUpperCase())
+  await page.getByLabel('Email address').fill(user.email.toUpperCase())
   await page.locator('button[type=submit]').click()
-  await expect(page.getByPlaceholder('Email address')).toBeHidden()
+  await expect(page.getByLabel('Email address')).toBeHidden()
 })
 
 test('profile name can be edited', async ({ page }) => {
@@ -177,8 +177,8 @@ test('one login field takes a username, @username or email', async ({ page }) =>
   await expect(page.getByText('Enter your email or username')).toBeVisible()
   await expect(page.getByText('Enter your password')).toBeVisible()
   for (const typed of [user.username, 'nobody-here']) {
-    await page.getByPlaceholder('Email or username').fill(typed)
-    await page.getByPlaceholder('Password').fill('Wrong123')
+    await page.getByLabel('Email or username').fill(typed)
+    await page.getByLabel('Password', { exact: true }).fill('Wrong123')
     await page.locator('button[type=submit]').click()
     await expect(page.getByText('Incorrect email, username or password').first()).toBeVisible()
   }

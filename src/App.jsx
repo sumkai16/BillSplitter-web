@@ -20,7 +20,7 @@ const UserProfile = lazy(() => import('./pages/UserProfile'))
 
 function LoadingScreen({ message }) {
   return (
-    <div className="min-h-screen bg-gradient-to-br from-black via-slate-900 to-black text-white flex items-center justify-center">
+    <div className="min-h-screen bg-page text-white flex items-center justify-center">
       <div className="flex flex-col items-center gap-4">
         <div className="w-10 h-10 rounded-full border-4 border-emerald-400 border-t-transparent animate-spin" />
         {message && <p className="text-sm text-slate-400">{message}</p>}

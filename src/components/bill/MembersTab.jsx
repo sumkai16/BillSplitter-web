@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { AnimatePresence } from "framer-motion";
-import { UserMinus, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import toast from "react-hot-toast";
 import BillConfirm from "../BillConfirm";
 import UpgradeModal from "../UpgradeModal";
 import MemberAdd from "./MemberAdd";
 import MemberRow from "./MemberRow";
-import { DashedAddButton } from "./ui";
+import { AddButton } from "./ui";
 import { useLimits } from "../../hooks/useLimits";
 import { personName, userMessage } from "../../lib/people";
 import { supabase } from "../../lib/supabase";
@@ -36,7 +36,7 @@ export default function MembersTab({ bill, members, userId, isHost, isArchived, 
   return (
     <div className="space-y-3">
       {isHost && !isArchived && (
-        <DashedAddButton
+        <AddButton
           onClick={() => setShowAdd(true)}
           icon={UserPlus}
           label={`Add Member${canAddMember ? "" : ` (${memberLimit}/${memberLimit})`}`}
@@ -50,13 +50,14 @@ export default function MembersTab({ bill, members, userId, isHost, isArchived, 
           <button
             type="button"
             onClick={() => setShowUpgrade(true)}
-            className="min-h-11 text-xs font-black uppercase tracking-widest text-emerald-400 hover:text-emerald-300 transition"
+            className="min-h-11 text-sm font-semibold text-emerald-400 transition hover:text-emerald-300"
           >
             See Premium
           </button>
         </div>
       )}
 
+      <ul className="divide-y divide-slate-800 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
       {members.map((member) => (
         <MemberRow
           key={member.id}
@@ -67,6 +68,7 @@ export default function MembersTab({ bill, members, userId, isHost, isArchived, 
           onRemove={setMemberToRemove}
         />
       ))}
+      </ul>
 
       <AnimatePresence>
         {showAdd && (
@@ -77,7 +79,7 @@ export default function MembersTab({ bill, members, userId, isHost, isArchived, 
       <AnimatePresence>
         {memberToRemove && (
           <BillConfirm
-            title="Remove Member?" icon={UserMinus}
+            title="Remove Member?"
             action="Yes, Remove" busyAction="Removing..." busy={removing}
             onConfirm={handleRemove} onClose={() => setMemberToRemove(null)}
           >

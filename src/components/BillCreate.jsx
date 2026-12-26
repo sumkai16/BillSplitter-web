@@ -6,7 +6,7 @@ import { userMessage } from "../lib/people";
 import { supabase } from "../lib/supabase";
 
 const FIELD =
-  "w-full rounded-2xl border border-slate-700 bg-slate-800 px-4 py-3 text-base text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500";
+  "w-full rounded-xl border border-slate-700 bg-slate-800 px-4 py-3 text-base text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500";
 
 function generateCode() {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -103,14 +103,14 @@ export default function BillCreate({ userId, onClose, onCreated }) {
           <button
             type="button"
             onClick={onClose}
-            className="min-h-12 flex-1 rounded-2xl border border-slate-700 text-sm font-semibold text-slate-300 transition hover:bg-slate-800"
+            className="min-h-12 flex-1 rounded-xl border border-slate-700 text-sm font-semibold text-slate-300 transition hover:bg-slate-800"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={creating}
-            className="min-h-12 flex-1 rounded-2xl bg-emerald-500 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-70"
+            className="min-h-12 flex-1 rounded-xl bg-emerald-500 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-70"
           >
             {creating ? "Creating..." : "Create Bill"}
           </button>

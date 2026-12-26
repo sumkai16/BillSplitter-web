@@ -56,8 +56,8 @@ export async function createBill(host, members = [], name = `Bill ${uid()}`) {
 
 export async function login(page, user) {
   await page.goto('/login')
-  await page.getByPlaceholder('Email or username').fill(user.email)
-  await page.getByPlaceholder('Password').fill(PASSWORD)
+  await page.getByLabel('Email or username').fill(user.email)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.locator('button[type=submit]').click()
   await expect(page).toHaveURL(/\/dashboard/)
 }

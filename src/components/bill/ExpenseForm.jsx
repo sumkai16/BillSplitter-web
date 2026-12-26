@@ -66,7 +66,7 @@ function CustomSplit({ draft, onChange, members }) {
     <div>
       <div className="flex min-h-11 items-center justify-between gap-3">
         <p aria-live="polite" className={`text-xs font-semibold ${left === 0 ? "text-emerald-400" : "text-amber-400"}`}>
-          {left === 0 ? "✓ Balanced" : `${formatMoney(Math.abs(left) / 100)} ${left > 0 ? "remaining" : "over"}`}
+          {left === 0 ? "Adds up" : `${formatMoney(Math.abs(left) / 100)} ${left > 0 ? "remaining" : "over"}`}
         </p>
         <button
           type="button"
@@ -219,7 +219,7 @@ export default function ExpenseForm({ draft, onChange, members, saving, onSubmit
               className={`w-full ${INPUT}`}
             >
               {Object.entries(CATEGORIES).map(([key, cat]) => (
-                <option key={key} value={key}>{cat.icon} {cat.label}</option>
+                <option key={key} value={key}>{cat.label}</option>
               ))}
             </select>
           </Field>
@@ -271,7 +271,7 @@ export default function ExpenseForm({ draft, onChange, members, saving, onSubmit
           <button
             type="submit"
             disabled={readingPhoto}
-            className="min-h-12 flex-1 rounded-xl bg-emerald-500 px-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
+            className="min-h-12 flex-1 rounded-xl bg-emerald-500 px-2 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
           >
             {saving ? "Saving..." : submitLabel}
           </button>

@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { Link } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Mail, ArrowRight } from "lucide-react";
-import toast, { Toaster } from "react-hot-toast";
-import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
+import toast from "react-hot-toast";
+import AuthShell from "../components/AuthShell";
+import InputField from "../components/InputField";
+import SubmitButton from "../components/SubmitButton";
 
 export default function ForgotPassword() {
 
@@ -16,10 +16,10 @@ export default function ForgotPassword() {
     const { resetPassword } = useAuth();
 
     const getEmailError = (value) => {
-        if (!value || value.trim() === "") return "This field is required";
+        if (!value || value.trim() === "") return "Enter your email";
         if (/\s/.test(value)) return "Email cannot contain spaces";
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
-            return "Please enter a valid email address";
+            return "Enter a valid email, like name@example.com";
         return "";
     };
 
@@ -29,8 +29,7 @@ export default function ForgotPassword() {
 
         const emailValidation = getEmailError(email);
         if (emailValidation) {
-            setEmailError(emailValidation);
-            return toast.error(emailValidation);
+            return setEmailError(emailValidation);
         }
 
         setLoading(true);
@@ -53,154 +52,38 @@ export default function ForgotPassword() {
 
     };
 
+    const link = { to: "/login", label: "Sign In" };
+
     if (submitted) {
-
         return (
-
-            <div className="min-h-screen bg-gradient-to-br from-black via-slate-900 to-black flex items-center justify-center p-6 text-white">
-                <PageNavbar
-                    fixed
-                    maxWidthClass="max-w-6xl"
-                    className="border-transparent bg-transparent backdrop-blur-0"
-                    left={<BrandLogo to="/landing" />}
-                    right={
-                        <>
-                            <NavbarLink to="/landing" tone="subtle">Home</NavbarLink>
-                            <NavbarLink to="/login" tone="subtle">Sign In</NavbarLink>
-                        </>
-                    }
-                />
-
-                <motion.div
-                    initial={{ opacity: 0, y: 24 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.4 }}
-                    className="bg-slate-900 border border-slate-800 rounded-3xl shadow-xl w-full max-w-md p-10 text-center"
-                >
-
-                    <div className="text-5xl mb-4">📩</div>
-
-                    <h2 className="text-2xl font-semibold mb-2">
-                        Check your email
-                    </h2>
-
-                    <p className="text-slate-400 text-sm mb-6">
-                        If there is an account for{" "}
-                        <span className="text-emerald-400 font-semibold">
-                            {email}
-                        </span>
-                        , we sent it a link to reset your password.
-                    </p>
-
-                    <Link
-                        to="/login"
-                        className="inline-block bg-emerald-500 hover:bg-emerald-400 text-black px-6 py-3 rounded-xl font-semibold transition"
-                    >
-                        Back to Login
-                    </Link>
-
-                </motion.div>
-
-            </div>
-
+            <AuthShell title="Check your email" link={link}>
+                <p className="text-slate-300">
+                    If there is an account for <strong className="text-white [overflow-wrap:anywhere]">{email}</strong>,
+                    we sent it a link to reset your password.
+                </p>
+                <Link to="/login" className="mt-4 inline-flex min-h-11 items-center font-semibold text-emerald-400 transition hover:text-emerald-300">Back to Login</Link>
+            </AuthShell>
         );
-
     }
 
     return (
-
-        <div className="min-h-screen bg-gradient-to-br from-black via-slate-900 to-black flex items-center justify-center p-6 text-white">
-
-            <Toaster position="top-center" />
-            <PageNavbar
-                fixed
-                maxWidthClass="max-w-6xl"
-                className="border-transparent bg-transparent backdrop-blur-0"
-                left={<BrandLogo to="/landing" />}
-                right={
-                    <>
-                        <NavbarLink to="/landing" tone="subtle">Home</NavbarLink>
-                        <NavbarLink to="/login" tone="subtle">Sign In</NavbarLink>
-                    </>
-                }
-            />
-
-            <motion.div
-                initial={{ opacity: 0, y: 24 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4 }}
-                className="bg-slate-900 border border-slate-800 rounded-3xl shadow-xl w-full max-w-md p-10"
-            >
-                <div className="text-center mb-8">
-
-                    <h1 className="text-2xl font-semibold">
-                        Forgot Password
-                    </h1>
-
-                    <p className="text-slate-400 mt-1 text-sm">
-                        Enter your email and we'll send you a reset link
-                    </p>
-
-                </div>
-
-                <form onSubmit={handleSubmit} className="space-y-4">
-
-                    <div className="relative">
-
-                        <Mail className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
-
-                        <input
-                            type="email"
-                            placeholder="Email address"
-                            value={email}
-                            onChange={(e) => {
-                                const nextValue = e.target.value;
-                                setEmail(nextValue);
-                                setEmailError(getEmailError(nextValue));
-                            }}
-                            className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm transition"
-                        />
-                        {emailError && (
-                            <p className="mt-1 ml-1 text-xs text-red-400">
-                                {emailError}
-                            </p>
-                        )}
-
-                    </div>
-
-                    <motion.button
-                        whileTap={{ scale: 0.98 }}
-                        type="submit"
-                        disabled={loading}
-                        className="w-full bg-emerald-500 hover:bg-emerald-400 text-black py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition disabled:opacity-70"
-                    >
-
-                        {loading
-                            ? "Sending..."
-                            : <>Send Reset Link <ArrowRight className="w-4 h-4" /></>
-                        }
-
-                    </motion.button>
-
-                </form>
-
-                <p className="text-center text-sm text-slate-400 mt-8">
-
-                    Remember your password?{" "}
-
-                    <Link
-                        to="/login"
-                        className="text-emerald-400 font-semibold hover:text-emerald-300"
-                    >
-                        Back to Login
-                    </Link>
-
-                </p>
-
-            </motion.div>
-
-        </div>
-
+        <AuthShell title="Forgot your password?" subtitle="Enter your email and we'll send you a link to set a new one." link={link}>
+            <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                <InputField
+                    name="email"
+                    type="email"
+                    label="Email address"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => {
+                        setEmail(e.target.value);
+                        setEmailError("");
+                    }}
+                    error={emailError}
+                />
+                <SubmitButton busy={loading} busyLabel="Sending...">Send Reset Link</SubmitButton>
+            </form>
+            <Link to="/login" className="mt-4 text-sm inline-flex min-h-11 items-center font-semibold text-emerald-400 transition hover:text-emerald-300">Back to Login</Link>
+        </AuthShell>
     );
-
 }

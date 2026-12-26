@@ -1,6 +1,12 @@
 const MONEY = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP" });
+const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 /** 1050 -> "₱1,050.00" */
 export const formatMoney = (value) => MONEY.format(Number(value) || 0);
-export const formatDate = (value) => DATE.format(new Date(value));
+
+/** "Dec 26", with the year only when it is not this year. */
+export const formatDate = (value) => {
+  const date = new Date(value);
+  return (date.getFullYear() === new Date().getFullYear() ? DAY : DATE).format(date);
+};

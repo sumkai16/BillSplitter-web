@@ -56,7 +56,7 @@ export default function ModalShell({ label, onClose, children, className = "p-5 
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-3 sm:items-center sm:p-4"
     >
       <motion.div
         ref={panelRef}
@@ -68,7 +68,7 @@ export default function ModalShell({ label, onClose, children, className = "p-5 
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 40 }}
         transition={{ type: "spring", damping: 25, stiffness: 300 }}
-        className={`max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-slate-700/60 bg-slate-900 text-white outline-none ${className}`}
+        className={`max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-slate-700 bg-slate-900 text-white outline-none ${className}`}
       >
         {children}
       </motion.div>
