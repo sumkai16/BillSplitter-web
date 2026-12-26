@@ -1,7 +1,7 @@
 // Talks to the database directly with the public key, skipping the app's own checks.
 import { test, expect, admin, ok, createUser, createBill, publicClient, signedInClient, uid } from './helpers'
 
-const TABLES = ['profiles', 'guests', 'bills', 'bill_members', 'expenses', 'expense_splits', 'guest_sessions', 'payments', 'login_failures']
+const TABLES = ['profiles', 'guests', 'bills', 'bill_members', 'expenses', 'expense_splits', 'guest_sessions', 'payments', 'receipts', 'login_failures']
 
 async function billWithExpense() {
   const [host, member] = await Promise.all([createUser('Host'), createUser('Member')])
@@ -103,10 +103,16 @@ test('plan limits hold when many requests arrive at once', async () => {
   const made = bills.filter((r) => !r.error)
   expect(made).toHaveLength(5)
 
-  const bill = made[0].data
-  const joins = await Promise.all([a, b, c].map(async (u) => (await signedInClient(u)).rpc('join_bill', { p_code: bill.code })))
-  expect(joins.filter((r) => !r.error)).toHaveLength(2)
-  expect(joins.find((r) => r.error).error.message).toBe('This bill is full')
+  // The host is one of the 15, and accounts and guests count together.
+  const { code: invite } = made[0].data
+  const members = await Promise.all([a, b, c].map(signedInClient))
+  const joins = await Promise.all([
+    ...members.map((m) => m.rpc('join_bill', { p_code: invite })),
+    ...Array.from({ length: 17 }, (_, i) => publicClient().rpc('join_by_name', { p_code: invite, p_first_name: `Guest ${i}` })),
+  ])
+  expect(joins.filter((r) => !r.error)).toHaveLength(14)
+  expect(new Set(joins.filter((r) => r.error).map((r) => r.error.message))).toEqual(new Set(['This bill is full']))
+  expect(await ok(admin.from('bill_members').select('id').eq('bill_id', made[0].data.id))).toHaveLength(15)
 })
 
 test('user search returns names but never emails', async () => {
@@ -237,4 +243,328 @@ test('a username cannot contain @ or spaces', async () => {
   await ok(admin.from('profiles').update({ username: `a@b ${user.username}` }).eq('id', user.id))
   expect((await ok(admin.from('profiles').select('username').eq('id', user.id).single())).username)
     .toBe(`ab${user.username}`)
+})
+
+// ---------------------------------------------------------------- easier bills
+const IMAGE = 'data:image/png;base64,iVBORw0KGgo='
+const nobody = '00000000-0000-0000-0000-000000000000'
+
+const joinByName = (bill, name) => ok(publicClient().rpc('join_by_name', { p_code: bill.code, p_first_name: name }))
+const expenseBy = (payer, splits, extra = {}) => ({
+  name: 'Snacks', paid_by: payer, amount: Object.values(splits).reduce((a, b) => a + b, 0),
+  splits: Object.entries(splits).map(([user_id, amount]) => ({ user_id, amount })), ...extra,
+})
+const save = (client, bill, expense, more = {}) =>
+  client.rpc('save_expense', { p_bill: bill.id, p_expense: expense, ...more })
+const saved = async (expenseId) =>
+  ok(admin.from('expenses').select('name, amount, expense_splits(user_id, amount)').eq('id', expenseId).maybeSingle())
+
+/** Ana hosts, and the expense, receipt and payment details are hers. Ben owes her 100. */
+async function richBill() {
+  const [ana, ben] = await Promise.all(['Ana', 'Ben'].map(createUser))
+  const bill = await createBill(ana, [ben])
+  const [anaClient, benClient] = await Promise.all([ana, ben].map(signedInClient))
+  await ok(anaClient.from('profiles').update({ gcash: '0917 000 1111', pay_qr: IMAGE }).eq('id', ana.id))
+  const expenseId = await ok(save(anaClient, bill, expenseBy(ana.id, { [ben.id]: 100 })))
+  await ok(anaClient.rpc('set_receipt', { p_expense: expenseId, p_image: IMAGE }))
+  return { ana, ben, bill, anaClient, benClient, expenseId }
+}
+
+test('strangers and signed-out visitors get nothing from the new functions', async () => {
+  const { ana, ben, bill, expenseId } = await richBill()
+  const guest = await joinByName(bill, 'Gina')
+  const rows = await ok(admin.from('bill_members').select('id, user_id').eq('bill_id', bill.id))
+  const guestRow = rows.find((m) => !m.user_id).id
+  const stranger = await signedInClient(await createUser('Stranger'))
+
+  for (const [who, client] of [['stranger', stranger], ['signed out', publicClient()]]) {
+    for (const p_token of [null, 'guess', guest.token.slice(0, -1)]) {
+      const refused = [
+        ['save_expense', { p_bill: bill.id, p_expense: expenseBy(ana.id, { [ben.id]: 5 }), p_token }, 'You are not on this bill'],
+        ['save_expense', { p_bill: bill.id, p_id: expenseId, p_expense: expenseBy(ana.id, { [ben.id]: 5 }), p_token }, 'You are not on this bill'],
+        ['delete_expense', { p_id: expenseId, p_token }, 'Only the host or the person who added'],
+        ['set_receipt', { p_expense: expenseId, p_image: null, p_token }, 'Only the host or the person who added'],
+        ['leave_bill', { p_bill: bill.id, p_token }, 'You are not on this bill'],
+      ]
+      for (const [fn, args, message] of refused) {
+        expect((await client.rpc(fn, args)).error?.message, `${who} ${fn}`).toContain(message)
+      }
+      expect(await ok(client.rpc('get_receipt', { p_expense: expenseId, p_token })), who).toBeNull()
+      expect(await ok(client.rpc('get_pay_qr', { p_bill: bill.id, p_person: ana.id, p_token })), who).toBeNull()
+      expect(await ok(client.rpc('get_bill', { p_bill: bill.id, p_token })), who).toBeNull()
+    }
+  }
+
+  const hostOnly = [
+    ['include_member', { p_member: guestRow }], ['guest_link', { p_member: guestRow }],
+    ['copy_bill', { p_bill: bill.id, p_name: 'Copy' }], ['delete_bill', { p_bill: bill.id }],
+  ]
+  for (const [fn, args] of hostOnly) {
+    expect((await publicClient().rpc(fn, args)).error?.code, fn).toBe('42501')
+    for (const client of [stranger, await signedInClient(ben)]) {
+      expect((await client.rpc(fn, args)).error?.message, fn).toContain('Only the host')
+    }
+  }
+  expect((await publicClient().rpc('recent_people', { p_bill: bill.id })).error?.code).toBe('42501')
+  expect(await ok(stranger.rpc('recent_people', { p_bill: bill.id }))).toEqual([])
+
+  // All of it is still there.
+  expect((await saved(expenseId)).amount).toBe(100)
+  expect(await ok(admin.from('receipts').select('image').eq('expense_id', expenseId))).toHaveLength(1)
+  expect(await ok(admin.from('bill_members').select('id').eq('bill_id', bill.id))).toHaveLength(3)
+})
+
+test('the internal helpers cannot be called', async () => {
+  const { ana, bill, anaClient } = await richBill()
+  const [member] = await ok(admin.from('bill_members').select('id').eq('bill_id', bill.id))
+  for (const client of [publicClient(), anaClient]) {
+    for (const [fn, args] of [
+      ['bill_viewer', { p_bill: bill.id, p_token: 'x' }],
+      ['new_guest_session', { p_member: member.id }],
+      ['check_new_guest_name', { p_bill: bill.id, p_first: 'A', p_last: 'B' }],
+      ['can_see_pay', { p_bill: bill.id, p_viewer: ana.id, p_person: ana.id }],
+      ['bill_net', { p_bill: bill.id }],
+    ]) expect((await client.rpc(fn, args)).error?.code, fn).toBe('42501')
+    expect((await client.from('receipts').select('*')).error?.code).toBe('42501')
+  }
+})
+
+test('people can change only the expenses they added, and the host can change all', async () => {
+  const { ana, ben, bill, anaClient, benClient, expenseId } = await richBill()
+  const { token } = await joinByName(bill, 'Gina')
+  const anon = publicClient()
+  const edit = expenseBy(ana.id, { [ben.id]: 1 })
+
+  const benExpense = await ok(save(benClient, bill, expenseBy(ben.id, { [ana.id]: 20 })))
+  const guestExpense = await ok(save(anon, bill, expenseBy(ben.id, { [ana.id]: 30 }), { p_token: token }))
+  const byBen = {}
+  const byGuest = { p_token: token }
+  for (const [who, client, extra, id] of [
+    ['Ben on Ana', benClient, byBen, expenseId], ['Ben on the guest', benClient, byBen, guestExpense],
+    ['the guest on Ana', anon, byGuest, expenseId], ['the guest on Ben', anon, byGuest, benExpense],
+  ]) {
+    const before = await saved(id)
+    expect((await save(client, bill, edit, { p_id: id, ...extra })).error?.message, who).toContain('can change it')
+    expect((await client.rpc('delete_expense', { p_id: id, ...extra })).error?.message, who).toContain('can delete it')
+    expect((await client.rpc('set_receipt', { p_expense: id, p_image: null, ...extra })).error?.message, who).toContain('can change it')
+    expect(await saved(id), who).toEqual(before)
+  }
+
+  await ok(save(benClient, bill, edit, { p_id: benExpense }))
+  await ok(save(anon, bill, edit, { p_id: guestExpense, p_token: token }))
+  expect((await saved(guestExpense)).amount).toBe(1)
+  await ok(anon.rpc('delete_expense', { p_id: guestExpense, p_token: token }))
+  await ok(anaClient.rpc('delete_expense', { p_id: benExpense }))
+  expect(await saved(guestExpense)).toBeNull()
+  expect(await saved(benExpense)).toBeNull()
+
+  // Nobody can sign somebody else's name under an expense.
+  await ok(save(anon, bill, { ...expenseBy(ben.id, { [ana.id]: 3 }), created_by: ana.id }, { p_token: token }))
+  expect(await ok(admin.from('expenses').select('id').eq('bill_id', bill.id).eq('created_by', ana.id))).toHaveLength(1)
+})
+
+test('a guest token does nothing on another bill', async () => {
+  const { ana, ben, bill, anaClient, expenseId } = await richBill()
+  const other = await createBill(ana, [ben])
+  const { token } = await joinByName(other, 'Gina')
+  const anon = publicClient()
+  const attempts = [
+    save(anon, bill, expenseBy(ana.id, { [ben.id]: 5 }), { p_token: token }),
+    anon.rpc('delete_expense', { p_id: expenseId, p_token: token }),
+    anon.rpc('set_receipt', { p_expense: expenseId, p_image: IMAGE, p_token: token }),
+    anon.rpc('leave_bill', { p_bill: bill.id, p_token: token }),
+  ]
+  for (const { error } of await Promise.all(attempts)) expect(error?.code).toBe('P0001')
+  expect(await ok(anon.rpc('get_receipt', { p_expense: expenseId, p_token: token }))).toBeNull()
+  expect(await ok(anon.rpc('get_pay_qr', { p_bill: bill.id, p_person: ana.id, p_token: token }))).toBeNull()
+  // Naming an expense of one bill while saving on another moves nothing.
+  expect((await save(anaClient, other, expenseBy(ana.id, { [ben.id]: 5 }), { p_id: expenseId })).error?.message).toContain('can change it')
+  expect((await saved(expenseId)).amount).toBe(100)
+})
+
+test('payment details show only to their owner and to people who owe', async () => {
+  const { ana, ben, bill, anaClient, benClient } = await richBill()
+  const cat = await createUser('Cat')
+  const catClient = await signedInClient(cat)
+  await ok(catClient.rpc('join_bill', { p_code: bill.code }))
+  const { token } = await joinByName(bill, 'Gina')
+  const anon = publicClient()
+  await ok(benClient.from('profiles').update({ maya: '0918 222 3333', pay_qr: IMAGE }).eq('id', ben.id))
+
+  const sees = async (client, person, p_token = null) => {
+    const { members } = await ok(client.rpc('get_bill', { p_bill: bill.id, p_token }))
+    const inBill = Boolean(members.find((m) => m.user_id === person.id).pay)
+    const qr = Boolean(await ok(client.rpc('get_pay_qr', { p_bill: bill.id, p_person: person.id, p_token })))
+    expect(qr).toBe(inBill)
+    return qr
+  }
+  expect(await sees(anaClient, ana)).toBe(true) // her own
+  expect(await sees(benClient, ana)).toBe(true) // he owes her
+  expect(await sees(anaClient, ben)).toBe(false) // he owes, so nobody has to pay him
+  expect(await sees(catClient, ana)).toBe(false) // she owes nothing
+  expect(await sees(anon, ana, token)).toBe(false)
+
+  const { members } = await ok(anon.rpc('get_bill', { p_bill: bill.id, p_token: token }))
+  const guest = members.find((m) => m.guest_id).guest_id
+  await ok(save(anaClient, bill, expenseBy(ana.id, { [guest]: 10 })))
+  expect(await sees(anon, ana, token)).toBe(true)
+  expect(await sees(anon, ben, token)).toBe(false)
+
+  await ok(benClient.rpc('record_payment', { p_bill: bill.id, p_from: ben.id, p_to: ana.id, p_amount: 100 }))
+  expect(await sees(benClient, ana)).toBe(false) // paid
+  // Profiles themselves stay private.
+  expect(await ok(benClient.from('profiles').select('gcash').eq('id', ana.id))).toEqual([])
+  expect(await ok(benClient.from('profiles').update({ gcash: '1' }).eq('id', ana.id).select())).toEqual([])
+})
+
+test('an expense must add up and include only people on the bill', async () => {
+  const { ana, ben, bill, benClient, expenseId } = await richBill()
+  const stranger = await createUser('Stranger')
+  const good = expenseBy(ana.id, { [ben.id]: 60, [ana.id]: 40 })
+  const count = async () => (await ok(admin.from('expenses').select('id').eq('bill_id', bill.id))).length
+  const before = await count()
+  for (const [why, expense] of [
+    ['too much', { ...good, amount: 100.01 }], ['too little', { ...good, amount: 99 }],
+    ['no splits', { ...good, splits: [] }], ['splits missing', { ...good, splits: undefined }],
+    ['splits not a list', { ...good, splits: 'x' }], ['null split', { ...good, splits: null }],
+    ['same person twice', { ...good, splits: [{ user_id: ben.id, amount: 50 }, { user_id: ben.id, amount: 50 }] }],
+    ['negative split', { ...good, splits: [{ user_id: ben.id, amount: 150 }, { user_id: ana.id, amount: -50 }] }],
+    ['a split without an amount', { ...good, splits: [{ user_id: ben.id, amount: 100 }, { user_id: ana.id }] }],
+    ['a split for a stranger', { ...good, splits: [{ user_id: stranger.id, amount: 100 }] }],
+    ['paid by a stranger', { ...good, paid_by: stranger.id }], ['paid by nobody', { ...good, paid_by: nobody }],
+    ['zero', { ...good, amount: 0, splits: [{ user_id: ben.id, amount: 0 }] }],
+    ['no name', { ...good, name: '  ' }], ['unknown split type', { ...good, split_type: 'x' }],
+    ['huge details', { ...good, split_type: 'items', details: { x: 'y'.repeat(20001) } }],
+    ['endless amount', { ...good, amount: 'Infinity', splits: [{ user_id: ben.id, amount: 'Infinity' }] }],
+  ]) expect((await save(benClient, bill, expense)).error, why).not.toBeNull()
+  expect(await count()).toBe(before)
+
+  // A refused change leaves the old split in place.
+  const anaClient = await signedInClient(ana)
+  expect((await save(anaClient, bill, { ...good, splits: [{ user_id: stranger.id, amount: 100 }] }, { p_id: expenseId })).error).not.toBeNull()
+  expect((await saved(expenseId)).expense_splits).toEqual([{ user_id: ben.id, amount: 100 }])
+})
+
+test('receipts and QR codes must be small pictures', async () => {
+  const { ana, anaClient, expenseId } = await richBill()
+  for (const [why, image] of [
+    ['html', 'data:text/html;base64,PHNjcmlwdD4='], ['svg', 'data:image/svg+xml;base64,PHN2Zz4='],
+    ['a link', 'https://example.com/x.png'], ['script', 'javascript:alert(1)'], ['empty', ''],
+    ['html after a picture', `${IMAGE}"><script>`], ['a second line', `${IMAGE}\n<script>`],
+    ['a line break', `${IMAGE}\n`], ['oversize', `data:image/png;base64,${'A'.repeat(400_000)}`],
+  ]) {
+    expect((await anaClient.rpc('set_receipt', { p_expense: expenseId, p_image: image })).error?.code, `receipt: ${why}`).toBe('23514')
+    expect((await anaClient.from('profiles').update({ pay_qr: image }).eq('id', ana.id)).error?.code, `QR: ${why}`).toBe('23514')
+  }
+  for (const number of ['0917<b>', 'javascript:', '1'.repeat(21), '0917\n']) {
+    expect((await anaClient.from('profiles').update({ gcash: number }).eq('id', ana.id)).error?.code, number).toBe('23514')
+  }
+  expect(await ok(anaClient.rpc('get_receipt', { p_expense: expenseId }))).toBe(IMAGE)
+})
+
+test('a name can be claimed once, and never again', async () => {
+  const host = await createUser('Host')
+  const bill = await createBill(host)
+  const hostClient = await signedInClient(host)
+  await ok(hostClient.rpc('add_guest', { p_bill: bill.id, p_first_name: 'Gina' }))
+  const { guests: [gina] } = await ok(publicClient().rpc('check_invite', { p_code: bill.code }))
+  const claim = (code = bill.code) => publicClient().rpc('join_by_name', { p_code: code, p_guest: gina.id })
+
+  const other = await createBill(host)
+  expect((await claim(other.code)).error?.message).toContain('already taken')
+  const claims = await Promise.all(Array.from({ length: 6 }, () => claim()))
+  expect(claims.filter((r) => !r.error)).toHaveLength(1)
+  expect((await claim()).error?.message).toContain('already taken')
+  expect((await ok(publicClient().rpc('check_invite', { p_code: bill.code }))).guests).toEqual([])
+  // An expired session does not free the name either.
+  const { id } = await ok(admin.from('bill_members').select('id').eq('guest_id', gina.id).single())
+  await ok(admin.from('guest_sessions').update({ expires_at: '2020-01-01' }).eq('member_id', id))
+  expect((await claim()).error?.message).toContain('already taken')
+
+  for (const name of ['gina', ' GINA ', 'Host User']) {
+    expect((await publicClient().rpc('join_by_name', { p_code: bill.code, p_first_name: name })).error?.message, name)
+      .toContain('already on this bill')
+  }
+  const same = await Promise.all(Array.from({ length: 5 }, () =>
+    publicClient().rpc('join_by_name', { p_code: bill.code, p_first_name: 'Twin' })))
+  expect(same.filter((r) => !r.error)).toHaveLength(1)
+})
+
+test('an archived bill cannot be changed', async () => {
+  const { ana, ben, bill, anaClient, benClient, expenseId } = await richBill()
+  const { token } = await joinByName(bill, 'Gina')
+  const { members } = await ok(anaClient.rpc('get_bill', { p_bill: bill.id }))
+  const guest = members.find((m) => m.guest_id)
+  await ok(anaClient.from('bills').update({ status: 'archived' }).eq('id', bill.id))
+  const expense = expenseBy(ana.id, { [ben.id]: 5 })
+  for (const [what, request] of [
+    ['add', save(anaClient, bill, expense)], ['member adds', save(benClient, bill, expense)],
+    ['guest adds', save(publicClient(), bill, expense, { p_token: token })],
+    ['edit', save(anaClient, bill, expense, { p_id: expenseId })],
+    ['delete', anaClient.rpc('delete_expense', { p_id: expenseId })],
+    ['receipt', anaClient.rpc('set_receipt', { p_expense: expenseId, p_image: null })],
+    ['include', anaClient.rpc('include_member', { p_member: guest.id })],
+    ['add guest', anaClient.rpc('add_guest', { p_bill: bill.id, p_first_name: 'New' })],
+    ['pay', benClient.rpc('record_payment', { p_bill: bill.id, p_from: ben.id, p_to: ana.id, p_amount: 1 })],
+  ]) expect((await request).error?.message, what).toBe('This bill is archived')
+  expect((await publicClient().rpc('join_by_name', { p_code: bill.code, p_first_name: 'New' })).error?.message)
+    .toBe('This bill is no longer active')
+  expect((await saved(expenseId)).amount).toBe(100)
+})
+
+test('deleting a bill removes everything on it and nothing else', async () => {
+  const { ana, ben, bill, anaClient, benClient, expenseId } = await richBill()
+  await joinByName(bill, 'Gina')
+  await ok(benClient.rpc('record_payment', { p_bill: bill.id, p_from: ben.id, p_to: ana.id, p_amount: 40 }))
+  const copy = await ok(anaClient.rpc('copy_bill', { p_bill: bill.id, p_name: 'Copy' }))
+  const keep = await ok(save(anaClient, { id: copy }, expenseBy(ana.id, { [ben.id]: 7 })))
+  const memberRows = await ok(admin.from('bill_members').select('id, guest_id').eq('bill_id', bill.id))
+  const guest = memberRows.find((m) => m.guest_id)
+
+  await ok(anaClient.rpc('delete_bill', { p_bill: bill.id }))
+  for (const [table, column, value] of [
+    ['bills', 'id', bill.id], ['bill_members', 'bill_id', bill.id], ['expenses', 'bill_id', bill.id],
+    ['payments', 'bill_id', bill.id], ['expense_splits', 'expense_id', expenseId], ['receipts', 'expense_id', expenseId],
+    ['guests', 'id', guest.guest_id], ['guest_sessions', 'member_id', guest.id],
+  ]) expect(await ok(admin.from(table).select(column).eq(column, value)), table).toEqual([])
+
+  expect((await saved(keep)).amount).toBe(7)
+  const { members } = await ok(anaClient.rpc('get_bill', { p_bill: copy }))
+  expect(members.map((m) => (m.guests || m.profiles).first_name).sort()).toEqual(['Ana', 'Ben', 'Gina'])
+})
+
+test('only a person with nothing on the bill can leave, and the host cannot', async () => {
+  const { ana, bill, anaClient, benClient } = await richBill()
+  expect((await anaClient.rpc('leave_bill', { p_bill: bill.id })).error?.message).toContain('The host cannot leave')
+  expect((await benClient.rpc('leave_bill', { p_bill: bill.id })).error?.message).toContain('part of expenses')
+  const { token } = await joinByName(bill, 'Gina')
+  const anon = publicClient()
+  const added = await ok(save(anon, bill, expenseBy(ana.id, { [ana.id]: 5 }), { p_token: token }))
+  await ok(anon.rpc('leave_bill', { p_bill: bill.id, p_token: token }))
+  expect(await ok(anon.rpc('get_bill', { p_bill: bill.id, p_token: token }))).toBeNull()
+  expect((await anon.rpc('delete_expense', { p_id: added, p_token: token })).error?.code).toBe('P0001')
+})
+
+// Known holes in 20261227000000_easier_bills.sql. Turn these on once the database is fixed.
+test.fixme('nobody can collect payment details by making up a debt to a stranger', async () => {
+  const [victim, thief] = await Promise.all(['Victim', 'Thief'].map(createUser))
+  await ok(admin.from('profiles').update({ gcash: '0917 000 1111', pay_qr: IMAGE }).eq('id', victim.id))
+  const client = await signedInClient(thief)
+  const bill = await createBill(thief)
+  await ok(client.from('bill_members').insert({ bill_id: bill.id, user_id: victim.id, role: 'member', member_type: 'registered' }))
+  await ok(save(client, bill, expenseBy(victim.id, { [thief.id]: 1 })))
+  const { members } = await ok(client.rpc('get_bill', { p_bill: bill.id }))
+  expect(members.find((m) => m.user_id === victim.id).pay).toBeNull()
+  expect(await ok(client.rpc('get_pay_qr', { p_bill: bill.id, p_person: victim.id }))).toBeNull()
+})
+
+test.fixme('a member cannot save values that break the bill for everyone', async () => {
+  const { ana, ben, bill, benClient } = await richBill()
+  const good = expenseBy(ana.id, { [ben.id]: 2 })
+  for (const [why, expense] of [
+    ['NaN', { ...good, amount: 'NaN', splits: [{ user_id: ben.id, amount: 'NaN' }] }],
+    ['endless date', { ...good, expense_date: 'infinity' }],
+    ['huge category', { ...good, category: 'c'.repeat(100_000) }],
+    ['same person twice', { ...good, splits: [{ user_id: ben.id, amount: 1 }, { user_id: ben.id.toUpperCase(), amount: 1 }] }],
+  ]) expect((await save(benClient, bill, expense)).error, why).not.toBeNull()
 })

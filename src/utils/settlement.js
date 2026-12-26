@@ -1,4 +1,4 @@
-// src/utils/settlement.js
+import { personKey } from "../lib/people";
 
 /**
  * Calculates the net balances for each member in a bill.
@@ -104,3 +104,15 @@ export function calculateSettlements(balancesArray) {
 
   return settlements;
 }
+
+/** Separates the viewer's own debts and credits from everybody else's. */
+export function splitByViewer(settlements, viewerId) {
+  const isMine = (s) => [personKey(s.from), personKey(s.to)].includes(viewerId);
+  return { mine: settlements.filter(isMine), others: settlements.filter((s) => !isMine(s)) };
+}
+
+/** How much one person has already paid another on this bill. */
+export const totalPaid = (payments, fromId, toId) =>
+  payments
+    .filter((p) => p.from_id === fromId && p.to_id === toId)
+    .reduce((sum, p) => sum + Number(p.amount), 0);
