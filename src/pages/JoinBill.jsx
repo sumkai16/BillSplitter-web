@@ -1,26 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { supabase } from "../lib/supabase";
-import { useAuth } from "../context/AuthContext";
-import { getGuestToken, saveGuestSession } from "../lib/guestSession";
-import { ArrowRight, Hash, Mail, User, LogIn, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
+import { motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
-
-//  Constants 
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { useAuth } from "../context/AuthContext";
+import { getGuestToken, saveGuestSession } from "../lib/guestSession";
+import { withInvite } from "../lib/invite";
+import { personName, splitName, userMessage } from "../lib/people";
+import { supabase } from "../lib/supabase";
 
 const TOAST_STYLE = {
     style: { background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }
 };
 
-//  Sub-components 
+const INPUT = "w-full px-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-base transition";
+const TEXT_LINK = "inline-flex min-h-11 items-center px-2 text-sm font-semibold text-emerald-400 transition hover:text-emerald-300";
 
-function PageShell({ children }) {
+function PageShell({ code, children }) {
     return (
-        <div className="min-h-screen bg-gradient-to-br from-black via-slate-900 to-black flex items-center justify-center p-6 text-white">
+        <div className="min-h-screen bg-gradient-to-br from-black via-slate-900 to-black flex items-center justify-center px-4 pt-24 pb-6 text-white">
             <Toaster position="top-center" toastOptions={TOAST_STYLE} />
             <PageNavbar
                 fixed
@@ -30,7 +29,7 @@ function PageShell({ children }) {
                 right={
                     <>
                         <NavbarLink to="/landing" tone="subtle">Home</NavbarLink>
-                        <NavbarLink to="/login" tone="subtle">Sign In</NavbarLink>
+                        <NavbarLink to={withInvite("/login", code)} tone="subtle">Sign In</NavbarLink>
                     </>
                 }
             />
@@ -38,7 +37,7 @@ function PageShell({ children }) {
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.4 }}
-                className="bg-slate-900/90 backdrop-blur-xl rounded-3xl shadow-2xl border border-slate-800 w-full max-w-md p-10"
+                className="bg-slate-900/90 backdrop-blur-xl rounded-3xl shadow-2xl border border-slate-800 w-full max-w-md p-6 sm:p-8"
             >
                 {children}
             </motion.div>
@@ -46,346 +45,255 @@ function PageShell({ children }) {
     );
 }
 
-function SubmitButton({ onClick, loading, loadingLabel, label, icon: Icon = ArrowRight }) {
-    return (
-        <motion.button
-            whileTap={{ scale: 0.98 }}
-            onClick={onClick}
-            disabled={loading}
-            className="w-full bg-emerald-500 hover:bg-emerald-400 text-black py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition disabled:opacity-70"
-        >
-            {loading ? loadingLabel : <>{label} <Icon className="w-4 h-4" /></>}
-        </motion.button>
-    );
-}
-
-function BackButton({ onClick, label = "← Back" }) {
+function SubmitButton({ loading, loadingLabel, children }) {
     return (
         <button
-            onClick={onClick}
-            className="w-full text-center text-sm text-slate-400 hover:text-white mt-4 transition flex items-center justify-center gap-1"
+            type="submit"
+            disabled={loading}
+            className="w-full min-h-12 bg-emerald-500 hover:bg-emerald-400 text-black rounded-xl font-semibold flex items-center justify-center gap-2 transition disabled:opacity-70"
         >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            {label}
+            {loading ? loadingLabel : <>{children} <ArrowRight className="w-4 h-4" /></>}
         </button>
     );
 }
 
-function StepIndicator({ current, total }) {
+/** Without a link: ask for the code first. */
+function CodeForm({ initialCode, error, onSubmit }) {
+    const [code, setCode] = useState(initialCode);
+    const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!code.trim()) return toast.error('Please enter an invite code');
+        onSubmit(code.trim());
+    };
     return (
-        <div className="flex items-center justify-center gap-2 mb-6">
-            {Array.from({ length: total }, (_, i) => (
-                <div
-                    key={i}
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                        i < current
-                            ? 'w-8 bg-emerald-500'
-                            : i === current
-                            ? 'w-8 bg-emerald-400/60 animate-pulse'
-                            : 'w-4 bg-slate-700'
-                    }`}
-                />
-            ))}
-        </div>
+        <form onSubmit={handleSubmit}>
+            <h1 className="text-center text-2xl font-bold">Join a Bill</h1>
+            <label htmlFor="invite-code" className="mt-6 mb-2 block text-sm text-slate-300">Invite code from your friend</label>
+            <input
+                id="invite-code"
+                type="text"
+                autoComplete="off"
+                placeholder="Enter invite code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                className={`${INPUT} font-mono tracking-widest uppercase placeholder:font-sans placeholder:tracking-normal placeholder:normal-case`}
+                maxLength={8}
+            />
+            {error && <p role="alert" className="mt-2 text-sm text-rose-300">{error}</p>}
+            <div className="mt-4"><SubmitButton>Continue</SubmitButton></div>
+        </form>
     );
 }
 
-/** Inline banner shown when the email belongs to a registered account */
-function RegisteredEmailBanner({ code }) {
+/** For guests who gave an email in the past and lost their session. */
+function EmailForm({ code, onJoined, onBack }) {
+    const [email, setEmail] = useState('');
+    const [problem, setProblem] = useState(null); // 'registered' or 'unknown'
+    const [loading, setLoading] = useState(false);
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        setProblem(null);
+        setLoading(true);
+        const { data, error } = await supabase.rpc('join_as_guest', { p_code: code, p_email: email });
+        setLoading(false);
+        if (error) return toast.error(userMessage(error));
+        if (data.status === 'joined') return onJoined(data);
+        setProblem(data.status === 'registered' ? 'registered' : 'unknown');
+    };
+
     return (
-        <motion.div
-            initial={{ opacity: 0, y: -8, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-            className="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 text-center space-y-3"
-        >
-            <div className="flex items-center justify-center gap-2 text-amber-400">
-                <AlertCircle className="w-5 h-5" />
-                <span className="font-semibold text-sm">Account Found</span>
-            </div>
-            <p className="text-slate-300 text-xs leading-relaxed">
-                This email is linked to a registered account. Please sign in to join this bill.
-            </p>
-            <Link
-                to={`/login?join=${encodeURIComponent(code)}`}
-                className="inline-flex items-center gap-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 px-5 py-2 rounded-lg text-sm font-semibold transition"
-            >
-                <LogIn className="w-4 h-4" />
-                Go to Sign In
-            </Link>
-        </motion.div>
+        <form onSubmit={handleSubmit} noValidate>
+            <label htmlFor="guest-email" className="mb-2 block text-sm text-slate-300">The email you joined with</label>
+            <input
+                id="guest-email"
+                type="email"
+                autoComplete="email"
+                autoFocus
+                placeholder="Enter your email"
+                value={email}
+                onChange={(e) => {
+                    setEmail(e.target.value);
+                    setProblem(null);
+                }}
+                className={INPUT}
+            />
+            {problem === 'unknown' && (
+                <p role="alert" className="mt-2 text-sm text-amber-300">
+                    That email isn't on this bill. Go back and join with your name.
+                </p>
+            )}
+            {problem === 'registered' && (
+                <p role="alert" className="mt-2 text-sm text-amber-300">
+                    This email has a Splitify account.{" "}
+                    <Link to={withInvite('/login', code)} className="font-semibold underline underline-offset-4">Sign in to join</Link>
+                </p>
+            )}
+            <div className="mt-4"><SubmitButton loading={loading} loadingLabel="Checking...">Continue</SubmitButton></div>
+            <button type="button" onClick={onBack} className={`${TEXT_LINK} mt-3 w-full justify-center`}>Back</button>
+        </form>
     );
 }
-
-//  Step animation wrapper 
-
-const stepVariants = {
-    initial: { opacity: 0, x: 30 },
-    animate: { opacity: 1, x: 0 },
-    exit: { opacity: 0, x: -30 },
-};
-
-//  Main Component 
 
 export default function JoinBill() {
     const navigate = useNavigate();
     const { user } = useAuth();
-    const [params] = useSearchParams();
+    const userId = user?.id;
+    const [params, setParams] = useSearchParams();
+    const code = (params.get('code') || '').trim().toUpperCase();
 
-    // Steps: 'code' → 'email' → 'name' (optional) → join
-    const [step, setStep] = useState('code');
-    const [code, setCode] = useState((params.get('code') || '').toUpperCase());
-    const [bill, setBill] = useState(null);
-    const [email, setEmail] = useState('');
-    const [isRegistered, setIsRegistered] = useState(false); // the email has an account
-    const [firstName, setFirstName] = useState('');
-    const [lastName, setLastName] = useState('');
-    const [loading, setLoading] = useState(false);
+    // What the server said about a code: { code, invite } or { code, error }
+    const [lookup, setLookup] = useState({});
+    const [attempt, setAttempt] = useState(0); // goes up to look the same code up again
+    const [name, setName] = useState('');
+    const [byEmail, setByEmail] = useState(false);
+    const [joining, setJoining] = useState(false);
 
-    const stepIndex = step === 'code' ? 0 : step === 'email' ? 1 : 2;
-
-    //  Step 1 – Validate invite code 
-
-    const handleCodeSubmit = async () => {
-        if (!code.trim()) return toast.error('Please enter an invite code');
-
-        setLoading(true);
-        try {
-            if (user) {
-                const { data: billId, error } = await supabase.rpc('join_bill', { p_code: code });
-                if (error) return toast.error(error.message);
-                navigate(`/bills/${billId}`);
-                return;
-            }
-
+    useEffect(() => {
+        if (!code) return;
+        let cancelled = false;
+        const check = async () => {
             const { data: invite, error } = await supabase.rpc('check_invite', { p_code: code });
-            if (error) return toast.error(error.message);
+            if (cancelled) return;
+            if (error) return setLookup({ code, error: userMessage(error) });
 
-            // A guest who is still signed in to this bill skips the remaining steps
-            if (getGuestToken(invite.id)) {
-                navigate(`/bills/${invite.id}`);
-                return;
+            // People already on the bill go straight in. Others cannot read its row.
+            let isMember = Boolean(getGuestToken(invite.id));
+            if (!isMember && userId) {
+                const { data } = await supabase.from('bills').select('id').eq('id', invite.id).maybeSingle();
+                isMember = Boolean(data);
             }
+            if (cancelled) return;
+            if (isMember) navigate(`/bills/${invite.id}`, { replace: true });
+            else setLookup({ code, invite });
+        };
+        check();
+        return () => {
+            cancelled = true;
+        };
+    }, [code, attempt, userId, navigate]);
 
-            setBill(invite);
-            setStep('email');
-        } catch (err) {
-            console.error('[handleCodeSubmit] unexpected error:', err);
-            toast.error('Something went wrong');
-        } finally {
-            setLoading(false);
+    const openAsGuest = (session) => {
+        saveGuestSession({ billId: session.bill_id, token: session.token, expiresAt: session.expires_at });
+        toast.success("You're in!");
+        navigate(`/bills/${session.bill_id}`, { replace: true });
+    };
+
+    const join = async (request, onJoined) => {
+        if (joining) return;
+        setJoining(true);
+        const { data, error } = await request;
+        setJoining(false);
+        if (error) {
+            toast.error(userMessage(error));
+            setAttempt((n) => n + 1); // someone else may have taken a name in the meantime
+            return;
         }
+        onJoined(data);
     };
 
-    //  Step 2 – Verify email 
-
-    const handleEmailSubmit = async () => {
-        if (!email.trim()) return toast.error('Please enter your email');
-        if (!EMAIL_REGEX.test(email)) return toast.error('Please enter a valid email');
-
-        setLoading(true);
-        try {
-            await joinAsGuest();
-        } catch (err) {
-            console.error('[handleEmailSubmit] unexpected error:', err);
-            toast.error('Something went wrong');
-        } finally {
-            setLoading(false);
-        }
+    const joinWithAccount = (e) => {
+        e.preventDefault();
+        join(supabase.rpc('join_bill', { p_code: code }), (billId) => navigate(`/bills/${billId}`, { replace: true }));
     };
 
-    //  Step 3 – Collect name for new guest 
-
-    const handleNameSubmit = async () => {
-        if (!firstName.trim() || !lastName.trim())
-            return toast.error('Please enter your first and last name');
-
-        setLoading(true);
-        try {
-            await joinAsGuest();
-        } catch (err) {
-            console.error('[handleNameSubmit] unexpected error:', err);
-            toast.error(err.message || 'Something went wrong');
-        } finally {
-            setLoading(false);
-        }
+    const joinWithName = (e) => {
+        e.preventDefault();
+        if (!name.trim()) return toast.error('Please enter your name');
+        const { firstName, lastName } = splitName(name);
+        join(supabase.rpc('join_by_name', { p_code: code, p_first_name: firstName, p_last_name: lastName }), openAsGuest);
     };
 
-    //  Shared – the server decides whether to ask for a name, a sign-in, or let them in
+    const joinAs = (guest) =>
+        join(supabase.rpc('join_by_name', { p_code: code, p_guest: guest.id }), openAsGuest);
 
-    const joinAsGuest = async () => {
-        const { data, error } = await supabase.rpc('join_as_guest', {
-            p_code: code,
-            p_email: email,
-            p_first_name: firstName || null,
-            p_last_name: lastName || null,
-        });
-        if (error) return toast.error(error.message);
-        if (data.status === 'registered') return setIsRegistered(true);
-        if (data.status === 'needs_name') return setStep('name');
+    const { invite, error } = lookup.code === code ? lookup : {};
 
-        saveGuestSession({ billId: data.bill_id, token: data.token, expiresAt: data.expires_at });
-        toast.success('Joined successfully!');
-        navigate(`/bills/${data.bill_id}`);
-    };
+    if (!code || error) {
+        return (
+            <PageShell code={code}>
+                <CodeForm
+                    key={code}
+                    initialCode={code}
+                    error={error}
+                    onSubmit={(typed) => {
+                        setLookup({});
+                        setAttempt((n) => n + 1);
+                        setParams({ code: typed });
+                    }}
+                />
+            </PageShell>
+        );
+    }
 
-    //  Render 
+    if (!invite) {
+        return (
+            <PageShell code={code}>
+                <p role="status" className="py-10 text-center text-sm text-slate-400">Opening the invite...</p>
+            </PageShell>
+        );
+    }
 
     return (
-        <PageShell>
-            <StepIndicator current={stepIndex} total={3} />
+        <PageShell code={code}>
+            <div className="mb-6 text-center">
+                <p className="text-sm text-slate-400">You're invited to</p>
+                <h1 className="mt-1 text-2xl font-bold [overflow-wrap:anywhere]">{invite.name}</h1>
+            </div>
 
-            <AnimatePresence mode="wait">
-                {/* ── Step 1 : Invite Code ── */}
-                {step === 'code' && (
-                    <motion.div key="code" variants={stepVariants} initial="initial" animate="animate" exit="exit" transition={{ duration: 0.25 }}>
-                        <div className="text-center mb-8">
-                            <h1 className="text-2xl font-bold">Join a Bill</h1>
-                            <p className="text-slate-400 mt-1 text-sm">Enter the invite code shared with you</p>
-                        </div>
-
-                        <div className="space-y-4">
-                            <div className="relative">
-                                <Hash className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
-                                <input
-                                    type="text"
-                                    placeholder="Enter invite code"
-                                    value={code}
-                                    onChange={e => setCode(e.target.value.toUpperCase())}
-                                    onKeyDown={e => e.key === 'Enter' && handleCodeSubmit()}
-                                    className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono tracking-widest uppercase transition"
-                                    maxLength={8}
-                                />
+            {user ? (
+                <form onSubmit={joinWithAccount}>
+                    <SubmitButton loading={joining} loadingLabel="Joining...">Join</SubmitButton>
+                </form>
+            ) : byEmail ? (
+                <EmailForm code={code} onJoined={openAsGuest} onBack={() => setByEmail(false)} />
+            ) : (
+                <>
+                    {invite.guests.length > 0 && (
+                        <section aria-labelledby="known-guests" className="mb-6 border-b border-slate-800 pb-6">
+                            <h2 id="known-guests" className="mb-3 text-sm text-slate-300">Are you one of these?</h2>
+                            <div className="flex flex-wrap gap-2">
+                                {invite.guests.map((guest) => (
+                                    <button
+                                        key={guest.id}
+                                        type="button"
+                                        onClick={() => joinAs(guest)}
+                                        disabled={joining}
+                                        className="min-h-11 max-w-full rounded-xl border border-slate-600 px-4 py-2 text-sm font-semibold text-white transition [overflow-wrap:anywhere] hover:border-emerald-500/60 hover:bg-emerald-500/10 disabled:opacity-60"
+                                    >
+                                        I'm {personName({ guests: guest })}
+                                    </button>
+                                ))}
                             </div>
-                            <SubmitButton
-                                onClick={handleCodeSubmit}
-                                loading={loading}
-                                loadingLabel="Checking..."
-                                label="Continue"
-                            />
-                        </div>
+                        </section>
+                    )}
+                    <form onSubmit={joinWithName}>
+                        <label htmlFor="your-name" className="mb-2 block text-sm text-slate-300">Your name</label>
+                        <input
+                            id="your-name"
+                            type="text"
+                            autoComplete="name"
+                            maxLength={100}
+                            placeholder="e.g. Ana Cruz"
+                            value={name}
+                            onChange={(e) => setName(e.target.value)}
+                            className={INPUT}
+                        />
+                        <div className="mt-4"><SubmitButton loading={joining} loadingLabel="Joining...">Join</SubmitButton></div>
+                    </form>
 
-                        <p className="text-center text-sm text-slate-400 mt-8">
-                            Have an account?{" "}
-                            <Link to={code ? `/login?join=${encodeURIComponent(code)}` : "/login"} className="text-emerald-400 font-semibold hover:text-emerald-300 transition">
-                                Sign In
-                            </Link>
+                    <div className="mt-6 flex flex-col items-center">
+                        <p className="flex flex-wrap items-center justify-center text-sm text-slate-400">
+                            <Link to={withInvite('/login', code)} className={TEXT_LINK}>Sign in</Link>
+                            or
+                            <Link to={withInvite('/register', code)} className={TEXT_LINK}>create an account</Link>
                         </p>
-                    </motion.div>
-                )}
-
-                {/* ── Step 2 : Email Verification ── */}
-                {step === 'email' && (
-                    <motion.div key="email" variants={stepVariants} initial="initial" animate="animate" exit="exit" transition={{ duration: 0.25 }}>
-                        <div className="text-center mb-8">
-                            <div className="inline-flex items-center gap-2 bg-emerald-900/40 text-emerald-400 text-sm font-semibold px-4 py-2 rounded-full mb-4">
-                                📋 {bill?.name}
-                            </div>
-                            <h1 className="text-2xl font-bold">What's your email?</h1>
-                            <p className="text-slate-400 mt-1 text-sm">
-                                We'll check if you've joined before
-                            </p>
-                        </div>
-
-                        <div className="space-y-4">
-                            {/* Show registered-account banner if email belongs to a profile */}
-                            {isRegistered ? (
-                                <RegisteredEmailBanner code={code} />
-                            ) : (
-                                <>
-                                    <div className="relative">
-                                        <Mail className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
-                                        <input
-                                            type="email"
-                                            placeholder="Enter your email"
-                                            value={email}
-                                            onChange={e => {
-                                                setEmail(e.target.value);
-                                                // Reset identity if user changes email after a "profile" hit
-                                                setIsRegistered(false);
-                                            }}
-                                            onKeyDown={e => e.key === 'Enter' && handleEmailSubmit()}
-                                            className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm transition"
-                                        />
-                                    </div>
-                                    <SubmitButton
-                                        onClick={handleEmailSubmit}
-                                        loading={loading}
-                                        loadingLabel="Checking..."
-                                        label="Continue"
-                                        icon={CheckCircle2}
-                                    />
-                                </>
-                            )}
-                        </div>
-
-                        <BackButton
-                            onClick={() => {
-                                setStep('code');
-                                setIsRegistered(false);
-                                setEmail('');
-                            }}
-                        />
-                    </motion.div>
-                )}
-
-                {/* ── Step 3 : Name (new guest only) ── */}
-                {step === 'name' && (
-                    <motion.div key="name" variants={stepVariants} initial="initial" animate="animate" exit="exit" transition={{ duration: 0.25 }}>
-                        <div className="text-center mb-8">
-                            <div className="inline-flex items-center gap-2 bg-emerald-900/40 text-emerald-400 text-sm font-semibold px-4 py-2 rounded-full mb-4">
-                                📋 {bill?.name}
-                            </div>
-                            <h1 className="text-2xl font-bold">What's your name?</h1>
-                            <p className="text-slate-400 mt-1 text-sm">We'll use this to identify you on the bill</p>
-                            <div className="mt-3 inline-flex items-center gap-1.5 bg-slate-800/80 text-slate-300 text-xs px-3 py-1.5 rounded-lg">
-                                <Mail className="w-3.5 h-3.5 text-emerald-400" />
-                                {email}
-                            </div>
-                        </div>
-
-                        <div className="space-y-3">
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="relative">
-                                    <User className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
-                                    <input
-                                        type="text"
-                                        placeholder="First Name"
-                                        value={firstName}
-                                        onChange={e => setFirstName(e.target.value)}
-                                        className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm transition"
-                                    />
-                                </div>
-                                <div className="relative">
-                                    <User className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
-                                    <input
-                                        type="text"
-                                        placeholder="Last Name"
-                                        value={lastName}
-                                        onChange={e => setLastName(e.target.value)}
-                                        onKeyDown={e => e.key === 'Enter' && handleNameSubmit()}
-                                        className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm transition"
-                                    />
-                                </div>
-                            </div>
-                            <SubmitButton
-                                onClick={handleNameSubmit}
-                                loading={loading}
-                                loadingLabel="Joining..."
-                                label="Join Bill"
-                            />
-                        </div>
-
-                        <BackButton
-                            onClick={() => {
-                                setStep('email');
-                                setFirstName('');
-                                setLastName('');
-                            }}
-                        />
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                        <button type="button" onClick={() => setByEmail(true)} className="min-h-11 px-2 text-sm text-slate-400 underline underline-offset-4 transition hover:text-white">
+                            Joined before with an email?
+                        </button>
+                    </div>
+                </>
+            )}
         </PageShell>
     );
 }

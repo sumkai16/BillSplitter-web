@@ -1,16 +1,15 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { User, Mail, Lock, AtSign, ArrowRight } from "lucide-react";
+import { User, Mail, Lock, AtSign, ArrowRight, Eye, EyeOff } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import { supabase } from "../lib/supabase";
+import { inviteCode, joinPath, withInvite } from "../lib/invite";
+import { splitName } from "../lib/people";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
 import PasswordRules from "../components/PasswordRules";
-import {
-  getPasswordError,
-  getConfirmPasswordError,
-} from "../utils/passwordValidation";
+import { getPasswordError } from "../utils/passwordValidation";
 
 //  Constants 
 
@@ -18,67 +17,41 @@ const TOAST_STYLE = {
   style: { background: '#1e293b', color: '#fff', border: '1px solid #334155', fontSize: '13px' }
 };
 
-const FORM_DEFAULT = {
-  firstName: "",
-  lastName: "",
-  nickname: "",
-  username: "",
-  email: "",
-  password: "",
-  confirmPassword: "",
-};
+const FORM_DEFAULT = { name: "", username: "", email: "", password: "" };
 
 //  Validation helpers 
 
-function getEmailError(value) {
-  if (!value?.trim()) return "This field is required";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))
-    return "Enter a valid email, like name@example.com";
-
-  return "";
-}
-
-function getFieldError(name, value, form) {
-  const trimmed = value?.trim?.() ?? value;
-
-  if (["firstName", "lastName", "nickname", "username"].includes(name)) {
-    if (!trimmed) return "This field is required";
-    if (name === "username" && !/^[^@\s]{1,30}$/.test(trimmed))
-      return "Up to 30 characters, no spaces or @";
-  }
-  if (name === "email") return getEmailError(value);
-  if (name === "password") {
-    return getPasswordError(value);
-  }
-  if (name === "confirmPassword") {
-    return getConfirmPasswordError(form.password, value);
-  }
-
-  return "";
-}
-
-function validateAll(form) {
+function validateAll({ name, username, email, password }) {
   const errors = {};
-  Object.entries(form).forEach(([name, value]) => {
-    const message = getFieldError(name, value, form);
-    if (message) errors[name] = message;
-  });
+  if (!name.trim()) errors.name = "Enter your name";
+  if (!username.trim()) errors.username = "Choose a username";
+  else if (!/^[^@\s]{1,30}$/.test(username.trim())) errors.username = "Up to 30 characters, no spaces or @";
+  if (!email.trim()) errors.email = "Enter your email";
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) errors.email = "Enter a valid email, like name@example.com";
+  const passwordError = getPasswordError(password);
+  if (passwordError) errors.password = passwordError;
   return errors;
 }
 
 //  Sub-components 
 
-function InputField({ icon: Icon, error, ...props }) {
+function InputField({ icon: Icon, label, error, children, className = "", ...props }) {
+  const errorId = `${props.name}-error`;
   return (
     <div>
+      <label htmlFor={props.name} className="mb-1.5 ml-1 block text-sm font-medium text-slate-300">{label}</label>
       <div className="relative">
-        <Icon className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
+        <Icon aria-hidden="true" className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
         <input
+          id={props.name}
+          aria-invalid={Boolean(error)}
           {...props}
-          className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800/70 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm transition"
+          aria-describedby={[error && errorId, props["aria-describedby"]].filter(Boolean).join(" ") || undefined}
+          className={`w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800/70 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm transition ${className}`}
         />
+        {children}
       </div>
-      {error && <p className="mt-1 ml-1 text-xs text-red-400">{error}</p>}
+      {error && <p id={errorId} className="mt-1 ml-1 text-xs text-red-400">{error}</p>}
     </div>
   );
 }
@@ -93,7 +66,7 @@ function BackgroundBlobs() {
 }
 
 // Shared wrapper for post-submit screens (success, resend)
-function InfoScreen({ emoji, title, children }) {
+function InfoScreen({ emoji, title, loginPath, children }) {
   return (
     <div className="relative min-h-screen flex items-center justify-center bg-gradient-to-br from-black via-slate-900 to-black text-white">
       <BackgroundBlobs />
@@ -105,7 +78,7 @@ function InfoScreen({ emoji, title, children }) {
         right={
           <>
             <NavbarLink to="/landing" tone="subtle">Home</NavbarLink>
-            <NavbarLink to="/login" tone="subtle">Sign In</NavbarLink>
+            <NavbarLink to={loginPath} tone="subtle">Sign In</NavbarLink>
           </>
         }
       />
@@ -126,11 +99,14 @@ function InfoScreen({ emoji, title, children }) {
 
 export default function Register() {
   const { signUp, resendConfirmation } = useAuth();
+  const code = inviteCode(useLocation().search);
+  const loginPath = withInvite("/login", code);
 
   const [form, setForm] = useState(FORM_DEFAULT);
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const [resending, setResending] = useState(false);
 
@@ -147,7 +123,7 @@ export default function Register() {
   const handleResend = async () => {
     setResending(true);
     try {
-      await resendConfirmation(form.email.trim().toLowerCase());
+      await resendConfirmation(form.email.trim().toLowerCase(), code);
       toast.success('Confirmation email sent');
     } catch (err) {
       console.error('[handleResend]', err);
@@ -162,12 +138,6 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const allEmpty = Object.values(form).every(v => !v || v.trim() === "");
-    if (allEmpty) {
-      setFieldErrors(validateAll(form));
-      return;
-    }
-
     const errors = validateAll(form);
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -175,6 +145,7 @@ export default function Register() {
     }
 
     setLoading(true);
+    const name = splitName(form.name);
     try {
       const { data: available, error: usernameError } = await supabase
         .rpc('username_available', { p_username: form.username });
@@ -185,11 +156,10 @@ export default function Register() {
       }
 
       const { alreadyRegistered, needsConfirmation } = await signUp(form.email.trim().toLowerCase(), form.password, {
-        firstName: form.firstName,
-        lastName: form.lastName,
-        nickname: form.nickname,
+        ...name,
+        nickname: name.firstName,
         username: form.username.trim(),
-      });
+      }, code);
       if (alreadyRegistered) {
         setFieldErrors(prev => ({
           ...prev,
@@ -197,7 +167,7 @@ export default function Register() {
         }));
         return;
       }
-      // When already signed in, the router moves on to the dashboard by itself.
+      // When already signed in, the router moves on by itself.
       setRegistered(needsConfirmation);
     } catch (err) {
       console.error('[handleSubmit] signUp error:', err);
@@ -212,7 +182,7 @@ export default function Register() {
   // New registration — confirmation email sent
   if (registered) {
     return (
-      <InfoScreen emoji="📬" title="Check your email">
+      <InfoScreen emoji="📬" title="Check your email" loginPath={loginPath}>
         <p className="text-slate-400 text-sm mb-6">
           We sent a confirmation link to{" "}
           <span className="text-emerald-400 font-semibold">
@@ -221,7 +191,7 @@ export default function Register() {
           Please check your inbox and confirm your email address to finish setting up your account.
         </p>
         <Link
-          to="/login"
+          to={loginPath}
           className="inline-block bg-emerald-500 hover:bg-emerald-400 text-black px-6 py-3 rounded-xl font-semibold transition"
         >
           Go to Login
@@ -251,7 +221,7 @@ export default function Register() {
         right={
           <>
             <NavbarLink to="/landing" tone="subtle">Home</NavbarLink>
-            <NavbarLink to="/login" tone="subtle">Sign In</NavbarLink>
+            <NavbarLink to={loginPath} tone="subtle">Sign In</NavbarLink>
           </>
         }
       />
@@ -259,39 +229,35 @@ export default function Register() {
       <motion.div
         initial={{ opacity: 0, y: 24 }}
         animate={{ opacity: 1, y: 0 }}
-        className="relative bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-3xl shadow-2xl w-full max-w-2xl p-5 sm:p-10"
+        className="relative bg-slate-900/80 backdrop-blur-xl border border-slate-800 rounded-3xl shadow-2xl w-full max-w-md p-5 sm:p-8"
       >
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold">Create Account</h1>
-          <p className="text-slate-400 text-sm mt-1">Join Splitify and split bills with ease</p>
+          <p className="text-slate-400 text-sm mt-1">{code ? "Then you can join the bill" : "Join Splitify and split bills with ease"}</p>
         </div>
 
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
-            <InputField icon={User} name="firstName" placeholder="First Name"
-              value={form.firstName} onChange={handleChange} error={fieldErrors.firstName} />
-            <InputField icon={User} name="lastName" placeholder="Last Name"
-              value={form.lastName} onChange={handleChange} error={fieldErrors.lastName} />
-          </div>
-
-          <div className="grid md:grid-cols-2 gap-4">
-            <InputField icon={AtSign} name="nickname" placeholder="Nickname"
-              value={form.nickname} onChange={handleChange} error={fieldErrors.nickname} />
-            <InputField icon={AtSign} name="username" placeholder="Username"
-              value={form.username} onChange={handleChange} error={fieldErrors.username} />
-          </div>
-
-          <InputField icon={Mail} name="email" type="email" placeholder="Email address"
+          <InputField icon={User} name="name" label="Name" placeholder="e.g. Ana Cruz" autoComplete="name"
+            value={form.name} onChange={handleChange} error={fieldErrors.name} />
+          <InputField icon={AtSign} name="username" label="Username" placeholder="e.g. anacruz"
+            autoComplete="username" autoCapitalize="none" spellCheck={false}
+            value={form.username} onChange={handleChange} error={fieldErrors.username} />
+          <InputField icon={Mail} name="email" type="email" label="Email" placeholder="name@example.com"
+            autoComplete="email"
             value={form.email} onChange={handleChange} error={fieldErrors.email} />
-
-          <div className="grid md:grid-cols-2 gap-4">
-            <InputField icon={Lock} name="password" type="password" placeholder="Password"
-              autoComplete="new-password" aria-describedby="password-rules"
-              value={form.password} onChange={handleChange} error={fieldErrors.password} />
-            <InputField icon={Lock} name="confirmPassword" type="password" placeholder="Confirm Password"
-              autoComplete="new-password"
-              value={form.confirmPassword} onChange={handleChange} error={fieldErrors.confirmPassword} />
-          </div>
+          <InputField icon={Lock} name="password" type={showPassword ? "text" : "password"} label="Password"
+            placeholder="Make a password" autoComplete="new-password" autoCapitalize="none" spellCheck={false}
+            aria-describedby="password-rules" className="pr-12"
+            value={form.password} onChange={handleChange} error={fieldErrors.password}>
+            <button
+              type="button"
+              onClick={() => setShowPassword((shown) => !shown)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-0 top-0 flex h-full w-11 items-center justify-center rounded-xl text-slate-400 transition hover:text-white"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </InputField>
           <PasswordRules id="password-rules" password={form.password} />
 
           <motion.button
@@ -309,10 +275,18 @@ export default function Register() {
 
         <p className="text-center text-sm text-slate-400 mt-8">
           Already have an account?{" "}
-          <Link to="/login" className="text-emerald-400 font-semibold hover:text-emerald-300 transition">
+          <Link to={loginPath} className="inline-flex min-h-11 items-center text-emerald-400 font-semibold hover:text-emerald-300 transition">
             Sign In
           </Link>
         </p>
+        {code && (
+          <Link
+            to={joinPath(code)}
+            className="mt-2 flex min-h-11 items-center justify-center text-sm text-slate-300 underline underline-offset-4 hover:text-white"
+          >
+            Join without an account
+          </Link>
+        )}
       </motion.div>
     </div>
   );

@@ -2,19 +2,21 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import PageNavbar, { BrandLogo } from "../components/PageNavbar";
-import ModalShell from "../components/ModalShell";
+import BillConfirm from "../components/BillConfirm";
+import BillLateJoiners from "../components/BillLateJoiners";
+import BillMenu from "../components/BillMenu";
 import BalancesTab from "../components/bill/BalancesTab";
 import CategoryChart from "../components/bill/CategoryChart";
 import ExpensesTab from "../components/bill/ExpensesTab";
 import MembersTab from "../components/bill/MembersTab";
 import { Spinner } from "../components/bill/ui";
-import { clearGuestSession, getGuestToken, isGuestAnywhere, takeGuestLink } from "../lib/guestSession";
+import { clearGuestSession, getGuestToken, guestLink, isGuestAnywhere, takeGuestLink } from "../lib/guestSession";
 import { formatMoney } from "../lib/format";
-import { firstNameOf, personKey } from "../lib/people";
+import { firstNameOf, personKey, userMessage } from "../lib/people";
 import { copyText, shareOrCopy } from "../lib/share";
 import { supabase } from "../lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
-import { Archive, Check, Pencil, Plus, Share2, UserCircle, X } from "lucide-react";
+import { Archive, Check, Link2, LogOut, Pencil, Plus, Share2, Trash2, UserCircle, X } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import { calculateBalances, calculateSettlements } from "../utils/settlement";
 
@@ -45,14 +47,13 @@ export default function BillDetail() {
   //  UI
   const [activeTab, setActiveTab] = useState("expenses");
   const [addingExpense, setAddingExpense] = useState(false); // the Add Expense pop-up
-  const [archiving, setArchiving] = useState(false);
+  const [confirming, setConfirming] = useState(null); // "archive", "delete" or "leave"
+  const [working, setWorking] = useState(false); // on what was just confirmed
 
   //  Inline bill
   const [editingBillName, setEditingBillName] = useState(false);
   const [billNameInput, setBillNameInput] = useState("");
   const [savingBillName, setSavingBillName] = useState(false);
-
-  const [showArchiveConfirm, setShowArchiveConfirm] = useState(false);
 
   //  Fetch bill data
 
@@ -107,25 +108,45 @@ export default function BillDetail() {
 
   //  Handlers
 
-  const confirmArchiveBill = () => {
-    setShowArchiveConfirm(true);
-  };
-
   const handleArchiveBill = async () => {
-    setArchiving(true);
+    setWorking(true);
     const { error } = await supabase
       .from("bills")
       .update({ status: "archived" })
       .eq("id", id);
+    setWorking(false);
     if (error) {
       console.error("[handleArchiveBill]", error);
-      toast.error("Failed to archive");
-      setArchiving(false);
-    } else {
-      toast.success("Bill archived");
-      setShowArchiveConfirm(false);
-      setTimeout(() => navigate("/dashboard"), 1000);
+      return toast.error("Failed to archive");
     }
+    toast.success("Bill archived");
+    navigate("/dashboard");
+  };
+
+  const handleDeleteBill = async () => {
+    setWorking(true);
+    const { error } = await supabase.rpc("delete_bill", { p_bill: id });
+    setWorking(false);
+    if (error) {
+      console.error("[handleDeleteBill]", error);
+      return toast.error(userMessage(error));
+    }
+    toast.success("Bill deleted");
+    navigate(bill.status === "archived" ? "/archive" : "/dashboard", { replace: true });
+  };
+
+  const handleLeaveBill = async () => {
+    setWorking(true);
+    const { error } = await supabase.rpc("leave_bill", { p_bill: id, p_token: guestToken });
+    setWorking(false);
+    if (error) {
+      console.error("[handleLeaveBill]", error);
+      setConfirming(null);
+      return toast.error(userMessage(error), { duration: 6000 });
+    }
+    if (guestToken) clearGuestSession(id);
+    toast.success("You left the bill");
+    navigate(userId ? "/dashboard" : "/join", { replace: true });
   };
 
   const handleSaveBillName = async () => {
@@ -175,6 +196,18 @@ export default function BillDetail() {
     setActiveTab("expenses");
     setAddingExpense(true);
   };
+  const startRename = () => {
+    setBillNameInput(bill.name);
+    setEditingBillName(true);
+  };
+  const menuItems = isHost
+    ? [
+        !isArchived && { label: "Rename bill", icon: Pencil, onSelect: startRename },
+        !isArchived && { label: "Archive bill", icon: Archive, onSelect: () => setConfirming("archive") },
+        { label: "Delete bill", icon: Trash2, danger: true, onSelect: () => setConfirming("delete") },
+      ].filter(Boolean)
+    : [{ label: "Leave bill", icon: LogOut, danger: true, onSelect: () => setConfirming("leave") }];
+
   // What every tab gets. refresh() reloads the bill from the server.
   const shared = {
     bill, members, expenses, payments, viewerId, guestToken, isHost, isArchived,
@@ -197,7 +230,7 @@ export default function BillDetail() {
         sticky
         left={
           <div className="flex items-center gap-3 min-w-0 sm:gap-4">
-            <BrandLogo to="/dashboard" className={editingBillName ? "max-sm:hidden" : ""} />
+            <BrandLogo to={userId ? "/dashboard" : "/landing"} className={editingBillName ? "max-sm:hidden" : ""} />
             <span className="hidden sm:block w-px h-8 bg-slate-800/80" />
             {/* Bill Info */}
             <div className="min-w-0 flex flex-col justify-center">
@@ -236,17 +269,14 @@ export default function BillDetail() {
                 <div 
                   className={`flex items-center gap-2 min-w-0 group mt-0.5 ${isHost && !isArchived ? "cursor-pointer" : ""}`}
                   onClick={() => {
-                    if (isHost && !isArchived) {
-                      setBillNameInput(bill.name);
-                      setEditingBillName(true);
-                    }
+                    if (isHost && !isArchived) startRename();
                   }}
                 >
                   <h1 className="text-lg font-black text-white tracking-tight truncate transition-colors group-hover:text-emerald-50">
                     {bill.name}
                   </h1>
                   {isHost && !isArchived && (
-                    <button type="button" aria-label="Rename bill" className="w-8 h-8 flex items-center justify-center rounded-md bg-transparent text-slate-400 transition-all sm:opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-hover:bg-slate-800/80 group-hover:text-emerald-400 flex-shrink-0">
+                    <button type="button" aria-label="Rename bill" className="w-8 h-8 hidden sm:flex items-center justify-center rounded-md bg-transparent text-slate-400 transition-all sm:opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-hover:bg-slate-800/80 group-hover:text-emerald-400 flex-shrink-0">
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -257,34 +287,16 @@ export default function BillDetail() {
                 <div className="flex items-center gap-2.5 text-xs text-slate-400 font-medium">
                   <div className="flex items-center gap-1">
                     <UserCircle className="w-3 h-3 text-slate-400" />
-                    <span>{members.length} {members.length === 1 ? "person" : "people"}</span>
+                    <span className="whitespace-nowrap">
+                      {members.length} {members.length === 1 ? "person" : "people"}{isArchived && " · Archived"}
+                    </span>
                   </div>
                 </div>
               )}
             </div>
           </div>
         }
-        right={
-          <div className="flex items-center gap-3">
-            {isHost && !isArchived && (
-              <button
-                onClick={confirmArchiveBill}
-                disabled={archiving}
-                aria-label="Archive"
-                className="group flex h-10 items-center gap-2 px-3 sm:px-3.5 rounded-xl bg-slate-900/50 border border-slate-800 text-slate-400 hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-400 text-sm font-semibold transition-all shadow-sm disabled:opacity-40"
-              >
-                <Archive className="w-4 h-4 group-hover:-translate-y-0.5 transition-transform" />
-                <span className="hidden sm:inline">{archiving ? "..." : "Archive"}</span>
-              </button>
-            )}
-            
-            {isArchived && (
-              <span className="rounded-full border border-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-300">
-                Archived
-              </span>
-            )}
-          </div>
-        }
+        right={!editingBillName && <BillMenu items={menuItems} />}
       />
       {/* Page content */}
       <div className="relative max-w-6xl mx-auto px-4 pt-5 pb-28 space-y-4 sm:px-6 sm:py-8 sm:space-y-6">
@@ -323,7 +335,7 @@ export default function BillDetail() {
                 <button
                   onClick={() => copyText(bill.code, "Code copied")}
                   title="Copy code"
-                  className="font-mono text-base font-bold tracking-widest text-white hover:text-emerald-300"
+                  className="-my-2 min-h-11 font-mono text-base font-bold tracking-widest text-white hover:text-emerald-300"
                 >
                   {bill.code}
                 </button>
@@ -338,6 +350,25 @@ export default function BillDetail() {
             </div>
           )}
         </section>
+
+        {isHost && !isArchived && (
+          <BillLateJoiners members={members} expenses={expenses} refresh={fetchBillData} />
+        )}
+
+        {guestToken && (
+          <section aria-label="Your private link" className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6">
+            <p className="text-sm text-slate-300">
+              Save your private link so you can open this bill on another phone. Don't share it: anyone who has it can use the bill as you.
+            </p>
+            <button
+              onClick={() => copyText(guestLink(id, guestToken), "Private link copied. Keep it to yourself.")}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-white transition hover:border-slate-400 hover:bg-slate-800"
+            >
+              <Link2 className="h-4 w-4" />
+              Copy my private link
+            </button>
+          </section>
+        )}
 
         <div className={`grid grid-cols-[minmax(0,1fr)] gap-6 ${expenses.length > 0 ? "lg:grid-cols-[minmax(0,1fr)_320px]" : ""}`}>
           {/* Main column */}
@@ -412,35 +443,35 @@ export default function BillDetail() {
       )}
 
       <AnimatePresence>
-        {showArchiveConfirm && (
-          <ModalShell label="Archive bill" onClose={() => setShowArchiveConfirm(false)}>
-            <div className="rounded-xl bg-amber-950/30 border border-amber-500/20 p-5 text-center mb-6">
-              <div className="w-12 h-12 rounded-2xl bg-amber-950 border border-amber-500/30 flex items-center justify-center mx-auto mb-3">
-                <Archive className="w-5 h-5 text-amber-400" />
-              </div>
-              <h2 className="text-xl font-semibold text-white mb-2">Archive Bill?</h2>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                Mark this bill as done and archive it? <br />
-                It will be hidden from the active workspace.
-              </p>
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={() => setShowArchiveConfirm(false)}
-                disabled={archiving}
-                className="flex-1 py-2.5 rounded-xl border border-slate-700 text-slate-300 text-sm font-semibold hover:bg-slate-800 transition disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleArchiveBill}
-                disabled={archiving}
-                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-sm font-semibold transition disabled:opacity-50 flex items-center justify-center gap-2"
-              >
-                {archiving ? "Archiving..." : "Yes, Archive"}
-              </button>
-            </div>
-          </ModalShell>
+        {confirming === "archive" && (
+          <BillConfirm
+            key="archive" title="Archive Bill?" icon={Archive} tone="amber"
+            action="Yes, Archive" busyAction="Archiving..." busy={working}
+            onConfirm={handleArchiveBill} onClose={() => setConfirming(null)}
+          >
+            Mark this bill as done? You can find it again under Archive.
+          </BillConfirm>
+        )}
+        {confirming === "delete" && (
+          <BillConfirm
+            key="delete" title="Delete Bill?" icon={Trash2}
+            action="Yes, Delete" busyAction="Deleting..." busy={working}
+            onConfirm={handleDeleteBill} onClose={() => setConfirming(null)}
+          >
+            {expenses.length === 0
+              ? "This bill has no expenses. "
+              : <><strong className="text-white">{expenses.length} {expenses.length === 1 ? "expense" : "expenses"}</strong> will be lost for everyone on this bill. </>}
+            This can't be undone.
+          </BillConfirm>
+        )}
+        {confirming === "leave" && (
+          <BillConfirm
+            key="leave" title="Leave Bill?" icon={LogOut}
+            action="Yes, Leave" busyAction="Leaving..." busy={working}
+            onConfirm={handleLeaveBill} onClose={() => setConfirming(null)}
+          >
+            You won't see <strong className="text-white">{bill.name}</strong> anymore. To come back, you need a new invite.
+          </BillConfirm>
         )}
       </AnimatePresence>
 

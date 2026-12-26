@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { supabase } from '../lib/supabase'
+import { withInvite } from '../lib/invite'
 
 const AuthContext = createContext(null);
 
@@ -29,12 +30,13 @@ export function AuthProvider({ children }) {
         return () => result.data.subscription.unsubscribe()
     }, [])
 
-    const signUp = async (email, password, profile) => {
+    // joinCode: an invite to go back to after confirming the email.
+    const signUp = async (email, password, profile, joinCode) => {
         const { data, error } = await supabase.auth.signUp({
             email,
             password,
             options: {
-                emailRedirectTo: `${import.meta.env.VITE_APP_URL}/login`,
+                emailRedirectTo: import.meta.env.VITE_APP_URL + withInvite('/login', joinCode),
                 data: {
                     first_name: profile.firstName,
                     last_name: profile.lastName,
@@ -86,12 +88,12 @@ export function AuthProvider({ children }) {
         })
         if (error) throw error
     }
-    const resendConfirmation = async (email) => {
+    const resendConfirmation = async (email, joinCode) => {
         const { error } = await supabase.auth.resend({
             type: 'signup',
             email,
             options: {
-                emailRedirectTo: `${import.meta.env.VITE_APP_URL}/login`,
+                emailRedirectTo: import.meta.env.VITE_APP_URL + withInvite('/login', joinCode),
             }
         });
         if (error) throw error;

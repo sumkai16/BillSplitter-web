@@ -14,3 +14,7 @@ export function splitName(name) {
   const lastName = words.length > 1 ? words.pop() : "";
   return { firstName: words.join(" "), lastName };
 }
+
+/** The database writes its own errors (P0001) for users to read. Other errors are technical. */
+export const userMessage = (error) =>
+  error?.code === "P0001" ? error.message : "Something went wrong. Please try again.";
