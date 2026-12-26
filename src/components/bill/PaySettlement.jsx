@@ -1,0 +1,66 @@
+import { Bell } from "lucide-react";
+import PayDetails from "./PayDetails";
+import { formatMoney } from "../../lib/format";
+import { personKey, personName } from "../../lib/people";
+
+/** One "who pays whom" row. The viewer's own rows stand out and carry the actions. */
+export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchived, disabled, onMarkPaid, onRemind, onShowQr }) {
+  const { from, to, amount } = settlement;
+  const isDebt = personKey(from) === viewerId;
+  const isCredit = personKey(to) === viewerId;
+
+  return (
+    <li
+      className={`rounded-2xl border p-4 ${
+        isDebt
+          ? "border-rose-400/40 bg-rose-950/20"
+          : isCredit
+            ? "border-emerald-500/40 bg-emerald-950/20"
+            : "border-slate-800 bg-slate-900/50"
+      }`}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-sm text-slate-300 [overflow-wrap:anywhere]">
+            <strong className="font-semibold text-white">{isDebt ? "You" : personName(from)}</strong>{" "}
+            {isDebt ? "pay" : "pays"}{" "}
+            <strong className="font-semibold text-white">{isCredit ? "you" : personName(to)}</strong>
+          </p>
+          <p className={`mt-0.5 text-lg font-bold ${isDebt ? "text-rose-300" : isCredit ? "text-emerald-300" : "text-white"}`}>
+            {formatMoney(amount)}
+            {paidSoFar > 0 && (
+              <span className="ml-2 text-xs font-medium text-slate-400">left, {formatMoney(paidSoFar)} already paid</span>
+            )}
+          </p>
+        </div>
+        {(isCredit || onMarkPaid) && (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {isCredit && (
+              <button
+                onClick={onRemind}
+                aria-label={`Remind ${personName(from)}`}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-slate-600 px-4 text-sm font-semibold text-white transition hover:border-slate-400 hover:bg-slate-800"
+              >
+                <Bell className="h-4 w-4" />
+                Remind
+              </button>
+            )}
+            {onMarkPaid && (
+              <button
+                onClick={onMarkPaid}
+                disabled={disabled}
+                className="min-h-11 flex-1 whitespace-nowrap rounded-xl bg-emerald-500 px-4 text-sm font-bold text-black transition hover:bg-emerald-400 disabled:opacity-60"
+              >
+                Mark as paid
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {isDebt && to.pay && <PayDetails pay={to.pay} onShowQr={onShowQr} />}
+      {isDebt && !onMarkPaid && !isArchived && (
+        <p className="mt-3 text-xs text-slate-400">Already paid? Ask the host to mark it as paid.</p>
+      )}
+    </li>
+  );
+}

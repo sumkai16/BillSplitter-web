@@ -1,14 +1,11 @@
-import { test, expect, createUser, login, emailLink, uid, PASSWORD } from './helpers'
+import { test, expect, admin, ok, createUser, createBill, login, emailLink, uid, PASSWORD } from './helpers'
 
 async function fillRegister(page, v) {
-  await page.goto('/register')
-  await page.locator('[name=firstName]').fill('Juan')
-  await page.locator('[name=lastName]').fill('Cruz')
-  await page.locator('[name=nickname]').fill('JC')
+  await page.goto(v.path ?? '/register')
+  await page.locator('[name=name]').fill(v.name ?? 'Juan Cruz')
   await page.locator('[name=username]').fill(v.username)
   await page.locator('[name=email]').fill(v.email)
   await page.locator('[name=password]').fill(v.password ?? PASSWORD)
-  await page.locator('[name=confirmPassword]').fill(v.confirm ?? v.password ?? PASSWORD)
   await page.locator('button[type=submit]').click()
 }
 
@@ -43,12 +40,10 @@ test('register lists every password rule and ticks them off', async ({ page }) =
   }
 })
 
-test('register rejects weak, mismatched and too long passwords', async ({ page }) => {
+test('register rejects weak and too long passwords, and a bad email', async ({ page }) => {
   const details = () => ({ email: `${uid()}@example.com`, username: uid() })
   await fillRegister(page, { ...details(), password: 'weak' })
   await expect(page.getByText('Password is missing something from the list')).toBeVisible()
-  await fillRegister(page, { ...details(), confirm: 'Different1!' })
-  await expect(page.getByText('Passwords do not match')).toBeVisible()
   await fillRegister(page, { ...details(), password: 'a1'.repeat(40) })
   await expect(page.getByText('Password is too long')).toBeVisible()
   await fillRegister(page, { username: uid(), email: 'not-an-email' })
@@ -59,6 +54,43 @@ test('a password with only letters and a number is accepted', async ({ page }) =
   const id = uid()
   await fillRegister(page, { email: `${id}@example.com`, username: id, password: 'splitify1' })
   await expect(page).toHaveURL(/\/dashboard/)
+})
+
+test('register needs only one name, and the password can be shown', async ({ page }) => {
+  const id = uid()
+  await page.goto('/register')
+  await expect(page.locator('form input')).toHaveCount(4)
+  await page.getByLabel('Password', { exact: true }).fill('splitify1')
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Hide password' }).click()
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password')
+
+  await fillRegister(page, { name: ' ', email: `${id}@example.com`, username: id })
+  await expect(page.getByText('Enter your name')).toBeVisible()
+  await fillRegister(page, { name: 'Madonna', email: `${id}@example.com`, username: id })
+  await expect(page.getByRole('heading', { name: 'Hi, Madonna' })).toBeVisible()
+  const profile = await ok(admin.from('profiles').select('first_name, last_name, nickname').eq('username', id).single())
+  expect(profile).toEqual({ first_name: 'Madonna', last_name: '', nickname: 'Madonna' })
+})
+
+test('an invite survives moving between join, login and register, and signing up', async ({ page }) => {
+  const id = uid()
+  const bill = await createBill(await createUser('Host'))
+  await page.goto(`/join?code=${bill.code}`)
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click()
+  await expect(page).toHaveURL(`/login?join=${bill.code}`)
+  await page.getByRole('link', { name: 'Register' }).last().click()
+  await expect(page).toHaveURL(`/register?join=${bill.code}`)
+  await page.getByRole('link', { name: 'Join without an account' }).click()
+  await expect(page).toHaveURL(`/join?code=${bill.code}`)
+
+  await fillRegister(page, { path: `/register?join=${bill.code}`, email: `${id}@example.com`, username: id })
+  await expect(page).toHaveURL(`/join?code=${bill.code}`)
+  await page.getByRole('button', { name: 'Join', exact: true }).click()
+  await expect(page.getByRole('heading', { name: bill.name })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Members (2)' })).toBeVisible()
 })
 
 test('register rejects an email or username already in use', async ({ page }) => {

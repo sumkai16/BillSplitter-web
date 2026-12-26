@@ -4,7 +4,7 @@ import { useNavigate, useLocation, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { User, Lock, ArrowRight } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
-import { afterLoginPath } from "../lib/invite";
+import { afterLoginPath, inviteCode, joinPath, withInvite } from "../lib/invite";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
 
 export default function Login() {
@@ -18,6 +18,7 @@ export default function Login() {
   const { signIn } = useAuth();
   const navigate = useNavigate();
   const { search } = useLocation();
+  const code = inviteCode(search);
 
   const handleSubmit = async (e) => {
 
@@ -66,7 +67,7 @@ export default function Login() {
         right={
           <>
             <NavbarLink to="/landing" tone="subtle">Home</NavbarLink>
-            <NavbarLink to="/register" tone="subtle">Register</NavbarLink>
+            <NavbarLink to={withInvite("/register", code)} tone="subtle">Register</NavbarLink>
           </>
         }
       />
@@ -83,7 +84,7 @@ export default function Login() {
           </h1>
 
           <p className="text-slate-400 mt-1 text-sm">
-            Sign in to your Splitify account
+            {code ? "Sign in to join the bill" : "Sign in to your Splitify account"}
           </p>
         </div>
 
@@ -153,7 +154,7 @@ export default function Login() {
 
             <Link
               to="/forgot-password"
-              className="text-emerald-400 font-semibold hover:text-emerald-300 transition"
+              className="inline-flex min-h-11 items-center text-emerald-400 font-semibold hover:text-emerald-300 transition"
             >
               Forgot Password?
             </Link>
@@ -182,13 +183,22 @@ export default function Login() {
           Don't have an account?{" "}
 
           <Link
-            to="/register"
-            className="text-emerald-400 font-semibold hover:text-emerald-300 transition"
+            to={withInvite("/register", code)}
+            className="inline-flex min-h-11 items-center text-emerald-400 font-semibold hover:text-emerald-300 transition"
           >
             Register
           </Link>
 
         </p>
+
+        {code && (
+          <Link
+            to={joinPath(code)}
+            className="mt-2 flex min-h-11 items-center justify-center text-sm text-slate-300 underline underline-offset-4 hover:text-white"
+          >
+            Join without an account
+          </Link>
+        )}
 
       </motion.div>
 

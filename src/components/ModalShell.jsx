@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 
 const FOCUSABLE =
@@ -49,7 +50,8 @@ export default function ModalShell({ label, onClose, children, className = "p-5 
     };
   }, []);
 
-  return (
+  // In the body, because a fixed box inside an animated parent is placed wrongly.
+  return createPortal(
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -70,6 +72,7 @@ export default function ModalShell({ label, onClose, children, className = "p-5 
       >
         {children}
       </motion.div>
-    </motion.div>
+    </motion.div>,
+    document.body,
   );
 }

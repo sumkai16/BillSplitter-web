@@ -69,6 +69,7 @@ export default function Archive() {
                         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                         <input
                             type="text"
+                            aria-label="Search archived bills"
                             placeholder="Search by name or code..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
@@ -99,11 +100,12 @@ export default function Archive() {
                                 initial={{ opacity: 0, y: 20 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ delay: i * 0.05 }}
-                                className="flex items-center justify-between p-4 rounded-2xl border border-slate-800 hover:border-slate-700 transition cursor-pointer"
+                                className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-slate-800 hover:border-slate-700 transition cursor-pointer"
                                 onClick={() => navigate(`/bills/${bill.id}`)}
                             >
-                                <div>
-                                    <p className="font-semibold text-white text-sm">{bill.name}</p>
+                                <div className="min-w-0">
+                                    {/* Keyboard way in. The click itself is handled by the card. */}
+                                    <button type="button" className="text-left font-semibold text-white text-sm [overflow-wrap:anywhere]">{bill.name}</button>
                                     <p className="text-xs text-slate-400 mt-0.5">
                                         Code: <span className="font-mono font-bold">{bill.code}</span>
                                     </p>
@@ -113,7 +115,7 @@ export default function Archive() {
                                         })}
                                     </p>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex shrink-0 items-center gap-2">
                                     <span className="text-xs px-2 py-1 rounded-full bg-gray-800 text-gray-400 font-medium">
                                         archived
                                     </span>
@@ -122,7 +124,7 @@ export default function Archive() {
                                             e.stopPropagation();
                                             handleUnarchive(bill.id);
                                         }}
-                                        className="px-3 py-1.5 rounded-xl border border-slate-700 hover:border-emerald-500/40 text-slate-400 hover:text-emerald-400 text-xs font-medium transition"
+                                        className="min-h-11 px-3 rounded-xl border border-slate-700 hover:border-emerald-500/40 text-slate-400 hover:text-emerald-400 text-xs font-medium transition"
                                     >
                                         Restore
                                     </button>}

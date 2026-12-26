@@ -39,11 +39,10 @@ test('add a registered member by username and a guest by email', async ({ page }
   await page.getByRole('button', { name: new RegExp(friend.username) }).click()
   await expect(page.getByRole('button', { name: 'Members (2)' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Guest', exact: true }).click()
-  await page.getByPlaceholder('First Name').fill('Gina')
-  await page.getByPlaceholder('Last Name').fill('Guest')
-  await page.getByPlaceholder('Email address').fill(`gina-${bill.code}@example.com`)
-  await modalSubmit(page, 'Add Guest').click()
+  await page.getByLabel('Add a friend by name').fill('Gina Guest')
+  await page.getByRole('button', { name: 'Add their email too' }).click()
+  await page.getByLabel(/Their email/).fill(`gina-${bill.code}@example.com`)
+  await modalSubmit(page, 'Add').click()
   await expect(page.getByRole('button', { name: 'Members (3)' })).toBeVisible()
 })
 
@@ -123,7 +122,8 @@ test('archive a bill, then restore it', async ({ page }) => {
   const bill = await createBill(host)
   await login(page, host)
   await page.goto(`/bills/${bill.id}`)
-  await page.getByRole('button', { name: 'Archive' }).click()
+  await page.getByRole('button', { name: 'More', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Archive bill' }).click()
   await page.getByRole('button', { name: 'Yes, Archive' }).click()
   await expect(page).toHaveURL(/\/dashboard/)
   await page.goto('/archive')
@@ -144,10 +144,19 @@ test('standard plan: a sixth bill opens the upgrade prompt', async ({ page }) =>
   await expect(page.getByText(/upgrade|premium/i).first()).toBeVisible()
 })
 
-test('standard plan: the host cannot add a fourth member', async ({ page }) => {
-  await threePersonBill(page)
-  await page.getByRole('button', { name: 'Members (3)' }).click()
-  await expect(page.getByRole('button', { name: /Add Member/ })).toBeDisabled()
+test('standard plan: a bill holds 15 people and no more', async ({ page }) => {
+  const [host, extra] = await Promise.all([createUser('Host'), createUser('Extra')])
+  const bill = await createBill(host)
+  const guests = await ok(admin.from('guests')
+    .insert(Array.from({ length: 14 }, (_, i) => ({ first_name: `Guest${i + 1}`, last_name: '' }))).select('id'))
+  await ok(admin.from('bill_members').insert(
+    guests.map((g) => ({ bill_id: bill.id, guest_id: g.id, role: 'member', member_type: 'guest' }))))
+  const { error } = await admin.from('bill_members')
+    .insert({ bill_id: bill.id, user_id: extra.id, role: 'member', member_type: 'registered' })
+  expect(error?.message).toBe('This bill is full')
+  await login(page, host)
+  await page.goto(`/bills/${bill.id}`)
+  await expect(page.getByRole('button', { name: 'Members (15)' })).toBeVisible()
 })
 
 test('a registered member sees a bill they were added to', async ({ page }) => {
@@ -160,13 +169,30 @@ test('a registered member sees a bill they were added to', async ({ page }) => {
   await expect(page.getByTitle('Archive bill')).toHaveCount(0)
 })
 
-test('a member who is not the host cannot edit the bill', async ({ page }) => {
+test('a member who is not the host adds expenses but only changes their own', async ({ page }) => {
   const [host, member] = await Promise.all([createUser('Host'), createUser('Member')])
   const bill = await createBill(host, [member])
+  const theirs = await ok(admin.from('expenses')
+    .insert({ bill_id: bill.id, name: 'Host lunch', amount: 20, paid_by: host.id, created_by: host.id }).select().single())
+  await ok(admin.from('expense_splits').insert({ expense_id: theirs.id, user_id: member.id, amount: 20 }))
   await login(page, member)
   await page.goto(`/bills/${bill.id}`)
   await expect(page.getByRole('heading', { name: bill.name })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Add Expense' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Rename bill' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Host lunch' }).click()
+  await expect(page.getByText('Expense Details')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Delete expense' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+
+  await addExpense(page, { name: 'My snack', amount: 50, paidBy: member.name })
+  await modalSubmit(page, 'Add Expense').click()
+  await page.getByRole('button', { name: 'My snack' }).click()
+  await page.getByRole('button', { name: 'Edit' }).click()
+  await page.getByLabel('Expense name').fill('My merienda')
+  await page.getByRole('button', { name: 'Save Changes' }).click()
+  await expect(page.getByRole('button', { name: 'My merienda' })).toBeVisible()
 })
 
 test('remove a member, but not one with expenses', async ({ page }) => {

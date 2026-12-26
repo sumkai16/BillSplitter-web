@@ -54,7 +54,7 @@ export default function App() {
     <Routes>
       <Route path="/landing" element={<LandingPage />} />
       <Route path="/login" element={user ? <Navigate to={afterLoginPath(search)} /> : <Login />} />
-      <Route path="/register" element={user ? <Navigate to="/dashboard" /> : <Register />} />
+      <Route path="/register" element={user ? <Navigate to={afterLoginPath(search)} /> : <Register />} />
       <Route path="/" element={<Navigate to={user ? "/dashboard" : "/landing"} />} />
       <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
       <Route path="*" element={<Navigate to={user ? "/dashboard" : "/login"} />} />

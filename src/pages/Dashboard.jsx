@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import toast, { Toaster } from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
-import { Plus, Receipt, Search, User } from "lucide-react";
+import { Plus, Search, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import PageNavbar, { BrandLogo, NavbarButton } from "../components/PageNavbar";
+import BillCreate from "../components/BillCreate";
 import UpgradeModal from "../components/UpgradeModal";
 import { useLimits } from "../hooks/useLimits";
-import ModalShell from "../components/ModalShell";
 import { formatDate, formatMoney } from "../lib/format";
 import { supabase } from "../lib/supabase";
 
@@ -21,14 +20,6 @@ const TOAST_STYLE = {
 };
 
 const SEARCH_FROM = 5; // search and sorting only appear once there are this many bills
-
-function generateCode() {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  return Array.from(
-    { length: 8 },
-    () => chars[crypto.getRandomValues(new Uint32Array(1))[0] % chars.length],
-  ).join("");
-}
 
 function Balance({ bill }) {
   if (bill.net <= -0.01)
@@ -69,9 +60,6 @@ export default function Dashboard() {
   const [loadError, setLoadError] = useState(false);
 
   const [showCreateBill, setShowCreateBill] = useState(false);
-  const [billName, setBillName] = useState("");
-  const [billCode, setBillCode] = useState(() => generateCode());
-  const [billLoading, setBillLoading] = useState(false);
 
   const [billSearch, setBillSearch] = useState("");
   const [billSort, setBillSort] = useState("newest");
@@ -104,35 +92,9 @@ export default function Dashboard() {
     };
   }, [userId]);
 
-  const resetCreateBillForm = () => {
-    setBillName("");
-    setBillCode(generateCode());
-  };
-
   const handleOpenCreateBill = () => {
     if (canCreateBill) setShowCreateBill(true);
     else setShowUpgradeModal(true);
-  };
-
-  const handleCreateBill = async () => {
-    if (billLoading) return;
-    if (!billName.trim()) return toast.error("Bill name is required");
-
-    setBillLoading(true);
-    const { data: bill, error } = await supabase
-      .from("bills")
-      .insert({ name: billName.trim(), code: billCode, host_id: userId, status: "active" })
-      .select("id")
-      .single();
-    setBillLoading(false);
-
-    if (error) {
-      console.error("[Dashboard] create bill error:", error);
-      toast.error(error.code === "P0001" ? error.message : "Failed to create bill");
-      return;
-    }
-    toast.success("Bill created");
-    navigate(`/bills/${bill.id}`);
   };
 
   const handleArchiveBill = async (event, billId) => {
@@ -307,80 +269,11 @@ export default function Dashboard() {
       </main>
 
       {showCreateBill && (
-          <ModalShell
-            label="Create New Bill"
-            className="p-5 sm:p-8"
-            onClose={() => {
-              setShowCreateBill(false);
-              resetCreateBillForm();
-            }}
-          >
-            <h2 className="mb-6 flex items-center gap-2 text-xl font-semibold">
-              <Receipt className="h-5 w-5 text-emerald-400" />
-              Create New Bill
-            </h2>
-
-            <div className="space-y-4">
-              <div>
-                <label htmlFor="bill-name" className="mb-1 block text-sm font-medium text-slate-400">Bill Name</label>
-                <input
-                  id="bill-name"
-                  autoFocus
-                  maxLength={200}
-                  type="text"
-                  placeholder="e.g. Dinner at Jollibee"
-                  value={billName}
-                  onChange={(event) => setBillName(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") handleCreateBill();
-                  }}
-                  className="w-full rounded-2xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="bill-code" className="mb-1 block text-sm font-medium text-slate-400">Invite Code</label>
-                <div className="flex gap-2">
-                  <input
-                    id="bill-code"
-                    type="text"
-                    value={billCode}
-                    readOnly
-                    className="w-full rounded-2xl border border-slate-700 bg-slate-800 px-4 py-3 font-mono text-sm font-semibold tracking-widest text-white"
-                  />
-                  <button
-                    onClick={() => setBillCode(generateCode())}
-                    className="whitespace-nowrap rounded-2xl border border-slate-700 bg-slate-800 px-4 py-3 text-sm font-medium text-slate-300 transition hover:border-emerald-500/40 hover:text-emerald-300"
-                  >
-                    Regenerate
-                  </button>
-                </div>
-                <p className="mt-2 text-xs text-slate-400">
-                  You can share an invite link once the bill is created.
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-8 flex gap-3">
-              <button
-                onClick={() => {
-                  setShowCreateBill(false);
-                  resetCreateBillForm();
-                }}
-                className="flex-1 rounded-2xl border border-slate-700 py-3 text-sm font-semibold text-slate-300 transition hover:bg-slate-800"
-              >
-                Cancel
-              </button>
-              <motion.button
-                whileTap={{ scale: 0.98 }}
-                onClick={handleCreateBill}
-                disabled={billLoading}
-                className="flex-1 rounded-2xl bg-emerald-500 py-3 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-70"
-              >
-                {billLoading ? "Creating..." : "Create Bill"}
-              </motion.button>
-            </div>
-          </ModalShell>
+        <BillCreate
+          userId={userId}
+          onClose={() => setShowCreateBill(false)}
+          onCreated={(billId) => navigate(`/bills/${billId}`)}
+        />
       )}
 
       <UpgradeModal
