@@ -1,14 +1,18 @@
+export const PASSWORD_RULES = [
+  { label: "At least 8 characters", test: (password) => password.length >= 8 },
+  { label: "At least one letter", test: (password) => /\p{L}/u.test(password) },
+  { label: "At least one number", test: (password) => /[0-9]/.test(password) },
+];
+
+// The login server cannot store more than this.
+const MAX_BYTES = 72;
+
 export function getPasswordError(password) {
   if (!password) return "Password is required";
-  if (password.length < 8 || password.length > 16)
-    return "Password must be 8-16 characters";
-  if (!/[A-Z]/.test(password))
-    return "Password needs at least one uppercase letter";
-  if (!/[a-z]/.test(password))
-    return "Password needs at least one lowercase letter";
-  if (!/[0-9]/.test(password)) return "Password needs at least one number";
-  if (!/[!@#$%^&*(),.?\":{}|<>]/.test(password))
-    return "Password needs at least one special character";
+  if (PASSWORD_RULES.some((rule) => !rule.test(password)))
+    return "Password is missing something from the list";
+  if (new TextEncoder().encode(password).length > MAX_BYTES)
+    return "Password is too long";
   return "";
 }
 

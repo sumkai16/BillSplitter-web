@@ -19,7 +19,6 @@ export default function Archive() {
             const { data, error } = await supabase
                 .from('bills')
                 .select('*')
-                .eq('host_id', user.id)
                 .eq('status', 'archived')
                 .order('created_at', { ascending: false });
 
@@ -67,13 +66,13 @@ export default function Archive() {
                         <h1 className="mt-2 text-2xl font-semibold text-white">Archived Bills</h1>
                     </div>
                     <div className="relative w-full max-w-sm">
-                        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+                        <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                         <input
                             type="text"
                             placeholder="Search by name or code..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full rounded-2xl border border-slate-800 bg-slate-900/60 px-11 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all shadow-inner backdrop-blur-sm"
+                            className="w-full rounded-2xl border border-slate-800 bg-slate-900/60 px-11 py-3 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all shadow-inner backdrop-blur-sm"
                         />
                     </div>
                 </div>
@@ -108,7 +107,7 @@ export default function Archive() {
                                     <p className="text-xs text-slate-400 mt-0.5">
                                         Code: <span className="font-mono font-bold">{bill.code}</span>
                                     </p>
-                                    <p className="text-xs text-slate-500 mt-0.5">
+                                    <p className="text-xs text-slate-400 mt-0.5">
                                         {new Date(bill.created_at).toLocaleDateString('en-US', {
                                             year: 'numeric', month: 'long', day: 'numeric'
                                         })}
@@ -118,7 +117,7 @@ export default function Archive() {
                                     <span className="text-xs px-2 py-1 rounded-full bg-gray-800 text-gray-400 font-medium">
                                         archived
                                     </span>
-                                    <button
+                                    {bill.host_id === user.id && <button
                                         onClick={(e) => {
                                             e.stopPropagation();
                                             handleUnarchive(bill.id);
@@ -126,7 +125,7 @@ export default function Archive() {
                                         className="px-3 py-1.5 rounded-xl border border-slate-700 hover:border-emerald-500/40 text-slate-400 hover:text-emerald-400 text-xs font-medium transition"
                                     >
                                         Restore
-                                    </button>
+                                    </button>}
                                 </div>
                             </motion.div>
                         ))}

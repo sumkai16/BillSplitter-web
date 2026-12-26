@@ -1,20 +1,26 @@
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, Zap, Check, Lock } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import { X, Zap, Check } from 'lucide-react';
+import ModalShell from './ModalShell';
 
 //  Upgrade Modal 
-// Shown when a standard user hits a plan limit.
-// limitType: 'bills' | 'members'
+// Shown when a standard user hits a plan limit, or asks about Premium.
+// limitType: 'bills' | 'members' | 'none'
 
 const LIMIT_COPY = {
     bills: {
         icon: '📋',
         title: "You've reached your bill limit",
-        description: "Standard accounts can create up to 5 bills per month. Upgrade to Premium for unlimited bills.",
+        description: "Standard accounts can create up to 5 bills per month. Premium will remove this limit.",
     },
     members: {
         icon: '👥',
         title: "You've reached your member limit",
-        description: "Standard accounts can add up to 3 members per bill (including you). Upgrade to Premium for unlimited members.",
+        description: "Standard accounts can have up to 3 members per bill (including you). Premium will remove this limit.",
+    },
+    none: {
+        icon: '⚡',
+        title: 'Splitify Premium',
+        description: "Your Standard plan covers 5 bills per month and 3 members per bill. Premium will remove both limits.",
     },
 };
 
@@ -31,24 +37,13 @@ export default function UpgradeModal({ open, onClose, limitType = 'bills' }) {
     return (
         <AnimatePresence>
             {open && (
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 p-4"
-                >
-                    <motion.div
-                        initial={{ opacity: 0, y: 40 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: 40 }}
-                        transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-                        className="bg-slate-900 border border-slate-700/60 rounded-2xl w-full max-w-md overflow-hidden"
-                    >
+                <ModalShell label={copy.title} onClose={onClose} className="">
                         {/* Header */}
                         <div className="relative bg-gradient-to-br from-amber-950/60 to-slate-900 border-b border-slate-800 p-6">
                             <button
                                 onClick={onClose}
-                                className="absolute top-4 right-4 w-7 h-7 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-500"
+                                aria-label="Close"
+                                className="absolute top-3 right-3 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-400"
                             >
                                 <X className="w-4 h-4" />
                             </button>
@@ -61,7 +56,7 @@ export default function UpgradeModal({ open, onClose, limitType = 'bills' }) {
                         <div className="p-6">
                             <div className="flex items-center gap-2 mb-4">
                                 <Zap className="w-4 h-4 text-amber-400" />
-                                <p className="text-sm font-semibold text-white">Premium includes</p>
+                                <p className="text-sm font-semibold text-white">Premium will include</p>
                             </div>
 
                             <div className="space-y-2 mb-6">
@@ -75,27 +70,18 @@ export default function UpgradeModal({ open, onClose, limitType = 'bills' }) {
                                 ))}
                             </div>
 
-                            {/* CTA */}
-                            <button
-                                onClick={() => {
-                                    // Placeholder — wire up real payment flow here
-                                    alert('Payment flow coming soon!');
-                                }}
-                                className="w-full py-3 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black rounded-xl font-bold text-sm transition flex items-center justify-center gap-2"
-                            >
-                                <Zap className="w-4 h-4" />
-                                Upgrade to Premium
-                            </button>
+                            <p className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-center text-sm text-amber-200">
+                                Premium isn't available yet.
+                            </p>
 
                             <button
                                 onClick={onClose}
-                                className="w-full mt-3 py-2 text-sm text-slate-500 hover:text-slate-300 transition"
+                                className="mt-3 w-full rounded-xl bg-slate-800 py-3 text-sm font-semibold text-white transition hover:bg-slate-700"
                             >
-                                Maybe later
+                                Got it
                             </button>
                         </div>
-                    </motion.div>
-                </motion.div>
+                </ModalShell>
             )}
         </AnimatePresence>
     );

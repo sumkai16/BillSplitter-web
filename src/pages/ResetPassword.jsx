@@ -5,6 +5,7 @@ import { Lock, ArrowRight } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
+import PasswordRules from "../components/PasswordRules";
 import {
     getPasswordError,
     getConfirmPasswordError,
@@ -109,6 +110,8 @@ export default function ResetPassword() {
                         <input
                             type="password"
                             placeholder="New password"
+                            autoComplete="new-password"
+                            aria-describedby="password-rules"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm transition"
@@ -123,12 +126,15 @@ export default function ResetPassword() {
                         <input
                             type="password"
                             placeholder="Confirm new password"
+                            autoComplete="new-password"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
                             className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm transition"
                         />
 
                     </div>
+
+                    <PasswordRules id="password-rules" password={password} />
 
                     <motion.button
                         whileTap={{ scale: 0.98 }}

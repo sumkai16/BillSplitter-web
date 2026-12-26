@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { Mail, ArrowRight } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
-import { supabase } from "../lib/supabase";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
 
 export default function ForgotPassword() {
@@ -38,19 +37,7 @@ export default function ForgotPassword() {
 
         try {
 
-            const { data, error } = await supabase
-                .from("profiles")
-                .select("email")
-                .eq("email", email)
-                .single();
-
-            if (error || !data) {
-                toast.error("No account found with that email address");
-                setLoading(false);
-                return;
-            }
-
-            await resetPassword(email);
+            await resetPassword(email.trim().toLowerCase());
 
             setSubmitted(true);
 
@@ -98,11 +85,11 @@ export default function ForgotPassword() {
                     </h2>
 
                     <p className="text-slate-400 text-sm mb-6">
-                        We sent a password reset link to{" "}
+                        If there is an account for{" "}
                         <span className="text-emerald-400 font-semibold">
                             {email}
-                        </span>.
-                        Click it to reset your password.
+                        </span>
+                        , we sent it a link to reset your password.
                     </p>
 
                     <Link

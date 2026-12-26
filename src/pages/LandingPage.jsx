@@ -41,7 +41,7 @@ function Navbar({ isAuthenticated }) {
         <PageNavbar
             fixed
             maxWidthClass="max-w-6xl"
-            className={scrolled ? "" : "border-transparent bg-transparent backdrop-blur-0"}
+            className={open ? "bg-slate-950!" : scrolled ? "" : "border-transparent bg-transparent backdrop-blur-0"}
             left={<BrandLogo to={isAuthenticated ? "/dashboard" : "/landing"} />}
             center={
                 <>
@@ -67,12 +67,45 @@ function Navbar({ isAuthenticated }) {
                             </>
                         )}
                     </div>
-                    <button onClick={() => setOpen(!open)} className="md:hidden text-slate-300">
+                    <button
+                        type="button"
+                        onClick={() => setOpen(!open)}
+                        aria-label={open ? "Close menu" : "Open menu"}
+                        aria-expanded={open}
+                        aria-controls="phone-menu"
+                        className="flex h-11 w-11 items-center justify-center text-slate-300 md:hidden"
+                    >
                         {open ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
                     </button>
                 </>
             }
-        />
+        >
+            {open && (
+                <nav id="phone-menu" aria-label="Main" className="border-t border-slate-800 px-4 pb-5 pt-2 md:hidden">
+                    {[["#about", "About"], ["#how", "How It Works"], ["#features", "Features"]].map(([href, label]) => (
+                        <a
+                            key={href}
+                            href={href}
+                            onClick={() => setOpen(false)}
+                            className="block rounded-xl px-3 py-3 text-base font-medium text-slate-200 hover:bg-slate-900"
+                        >
+                            {label}
+                        </a>
+                    ))}
+                    <div className="mt-3 grid gap-2">
+                        {isAuthenticated ? (
+                            <NavbarLink to="/dashboard" tone="primary">Open Dashboard</NavbarLink>
+                        ) : (
+                            <>
+                                <NavbarLink to="/register" tone="primary">Get Started</NavbarLink>
+                                <NavbarLink to="/login">Sign In</NavbarLink>
+                            </>
+                        )}
+                        <NavbarLink to="/join">Join a Bill</NavbarLink>
+                    </div>
+                </nav>
+            )}
+        </PageNavbar>
     );
 }
 
@@ -139,7 +172,7 @@ function Hero({ isAuthenticated }) {
                         if (section) section.scrollIntoView({ behavior: "smooth" });
                     }}
                 >
-                    <ChevronDown className="w-6 h-6 text-slate-500 hover:text-emerald-400" />
+                    <ChevronDown className="w-6 h-6 text-slate-400 hover:text-emerald-400" />
                 </motion.div>
 
             </div>
@@ -305,7 +338,7 @@ function Footer() {
 
             <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
 
-                <img src="/hlogo.png" alt="BillSplitter" className="h-8 w-auto" />
+                <img src="/hlogo.webp" width="447" height="120" loading="lazy" alt="Splitify" className="h-8 w-auto" />
 
                 <nav className="flex items-center gap-6 text-sm">
 
@@ -315,7 +348,7 @@ function Footer() {
 
                 </nav>
 
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-400">
                     © {new Date().getFullYear()} BillSplitter. All rights reserved.
                 </p>
 
