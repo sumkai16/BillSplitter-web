@@ -46,7 +46,11 @@ export function AuthProvider({ children }) {
         if (error?.code === 'user_already_exists') return { alreadyRegistered: true }
         if (error) throw error
         // Depending on its settings, Supabase reports a taken email as a user with no identities.
-        return { alreadyRegistered: data.user?.identities?.length === 0 }
+        return {
+            alreadyRegistered: data.user?.identities?.length === 0,
+            // No session means Supabase is set to confirm emails first. Otherwise they are signed in.
+            needsConfirmation: !data.session,
+        }
     }
 
     const signIn = async (email, password) => {

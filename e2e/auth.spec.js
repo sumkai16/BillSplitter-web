@@ -12,26 +12,25 @@ async function fillRegister(page, v) {
   await page.locator('button[type=submit]').click()
 }
 
-test('register, confirm by email, then log in', async ({ page }) => {
+test('register opens the dashboard right away, and the password works later', async ({ page }) => {
   const id = uid()
   const email = `${id}@example.com`
   await fillRegister(page, { email, username: id })
-  await expect(page.getByText('Check your email')).toBeVisible()
-
-  await page.goto(await emailLink(email))
   await expect(page).toHaveURL(/\/dashboard/)
-  await expect(page.getByText('Juan').first()).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Hi, Juan' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).not.toHaveURL(/\/dashboard/)
+  await login(page, { email })
 })
 
-test('unconfirmed account cannot log in', async ({ page }) => {
+test('register asks to check email when confirmation is switched on', async ({ page }) => {
   const id = uid()
+  // Supabase answers with a user but no session in that case.
+  await page.route('**/auth/v1/signup*', (route) => route.fulfill({
+    json: { id: crypto.randomUUID(), email: `${id}@example.com`, identities: [{ id }] },
+  }))
   await fillRegister(page, { email: `${id}@example.com`, username: id })
   await expect(page.getByText('Check your email')).toBeVisible()
-  await page.goto('/login')
-  await page.getByPlaceholder('Email address').fill(`${id}@example.com`)
-  await page.getByPlaceholder('Password').fill(PASSWORD)
-  await page.locator('button[type=submit]').click()
-  await expect(page.getByText('Incorrect email or password')).toBeVisible()
 })
 
 test('register lists every password rule and ticks them off', async ({ page }) => {
@@ -59,7 +58,7 @@ test('register rejects weak, mismatched and too long passwords', async ({ page }
 test('a password with only letters and a number is accepted', async ({ page }) => {
   const id = uid()
   await fillRegister(page, { email: `${id}@example.com`, username: id, password: 'splitify1' })
-  await expect(page.getByText('Check your email')).toBeVisible()
+  await expect(page).toHaveURL(/\/dashboard/)
 })
 
 test('register rejects an email or username already in use', async ({ page }) => {
