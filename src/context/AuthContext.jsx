@@ -46,10 +46,23 @@ export function AuthProvider({ children }) {
         if (error?.code === 'user_already_exists') return { alreadyRegistered: true }
         if (error) throw error
         // Depending on its settings, Supabase reports a taken email as a user with no identities.
-        return { alreadyRegistered: data.user?.identities?.length === 0 }
+        return {
+            alreadyRegistered: data.user?.identities?.length === 0,
+            // No session means Supabase is set to confirm emails first. Otherwise they are signed in.
+            needsConfirmation: !data.session,
+        }
     }
 
-    const signIn = async (email, password) => {
+    // Accepts an email or a username, with or without a leading "@".
+    const signIn = async (login, password) => {
+        let email = login.trim().replace(/^@/, '');
+        if (!email.includes('@')) {
+            const { data: found, error: lookupError } = await supabase
+                .rpc('email_for_login', { p_username: email, p_password: password });
+            if (lookupError) throw lookupError;
+            if (!found) throw new Error('Incorrect username or password');
+            email = found;
+        }
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
 

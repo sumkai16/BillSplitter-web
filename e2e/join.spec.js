@@ -83,7 +83,7 @@ test('a registered user signs in from the invite and lands back on it', async ({
   await page.getByPlaceholder('Enter your email').fill(user.email)
   await page.getByRole('button', { name: 'Continue' }).click()
   await page.getByRole('link', { name: 'Go to Sign In' }).click()
-  await page.getByPlaceholder('Email address').fill(user.email)
+  await page.getByPlaceholder('Email or username').fill(user.email)
   await page.getByPlaceholder('Password').fill(PASSWORD)
   await page.locator('button[type=submit]').click()
   await expect(page.getByPlaceholder('Enter invite code')).toHaveValue(bill.code)

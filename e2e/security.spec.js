@@ -1,7 +1,7 @@
 // Talks to the database directly with the public key, skipping the app's own checks.
 import { test, expect, admin, ok, createUser, createBill, publicClient, signedInClient, uid } from './helpers'
 
-const TABLES = ['profiles', 'guests', 'bills', 'bill_members', 'expenses', 'expense_splits', 'guest_sessions', 'payments']
+const TABLES = ['profiles', 'guests', 'bills', 'bill_members', 'expenses', 'expense_splits', 'guest_sessions', 'payments', 'login_failures']
 
 async function billWithExpense() {
   const [host, member] = await Promise.all([createUser('Host'), createUser('Member')])
@@ -216,4 +216,25 @@ test('the host marks payments for a guest, but not between two other members', a
   expect((await (await signedInClient(a)).rpc('record_payment', {
     p_bill: second.id, p_from: c.id, p_to: b.id, p_amount: 50,
   })).error?.message).toContain('Only the person')
+})
+
+test('a username gives its email only with the right password, and guessing is limited', async () => {
+  const user = await createUser()
+  const lookup = (password, name = user.username) =>
+    publicClient().rpc('email_for_login', { p_username: name, p_password: password })
+  expect((await lookup('Wrong123')).data).toBeNull()
+  expect((await lookup('Passw0rd!', 'nobody-here')).data).toBeNull()
+  expect((await lookup('Passw0rd!')).data).toBe(user.email)
+
+  const guesses = await Promise.all(Array.from({ length: 14 }, () => lookup('Wrong123')))
+  expect(guesses.filter((r) => !r.error)).toHaveLength(10)
+  expect((await lookup('Passw0rd!')).error?.message).toContain('Too many tries')
+  await signedInClient(user) // the email still works
+})
+
+test('a username cannot contain @ or spaces', async () => {
+  const user = await createUser()
+  await ok(admin.from('profiles').update({ username: `a@b ${user.username}` }).eq('id', user.id))
+  expect((await ok(admin.from('profiles').select('username').eq('id', user.id).single())).username)
+    .toBe(`ab${user.username}`)
 })

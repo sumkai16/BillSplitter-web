@@ -43,6 +43,8 @@ function getFieldError(name, value, form) {
 
   if (["firstName", "lastName", "nickname", "username"].includes(name)) {
     if (!trimmed) return "This field is required";
+    if (name === "username" && !/^[^@\s]{1,30}$/.test(trimmed))
+      return "Up to 30 characters, no spaces or @";
   }
   if (name === "email") return getEmailError(value);
   if (name === "password") {
@@ -182,7 +184,7 @@ export default function Register() {
         return;
       }
 
-      const { alreadyRegistered } = await signUp(form.email.trim().toLowerCase(), form.password, {
+      const { alreadyRegistered, needsConfirmation } = await signUp(form.email.trim().toLowerCase(), form.password, {
         firstName: form.firstName,
         lastName: form.lastName,
         nickname: form.nickname,
@@ -195,7 +197,8 @@ export default function Register() {
         }));
         return;
       }
-      setRegistered(true);
+      // When already signed in, the router moves on to the dashboard by itself.
+      setRegistered(needsConfirmation);
     } catch (err) {
       console.error('[handleSubmit] signUp error:', err);
       toast.error(err.message || 'Something went wrong');
