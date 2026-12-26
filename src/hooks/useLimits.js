@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../lib/supabase';
 
 export const LIMITS = {
-    standard: { billsPerMonth: 5, membersPerBill: 3 },
+    standard: { billsPerMonth: 5, membersPerBill: 15 },
 };
 
 export function useLimits(userId, currentMemberCount = 0) {

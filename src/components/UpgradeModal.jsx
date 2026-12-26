@@ -15,12 +15,12 @@ const LIMIT_COPY = {
     members: {
         icon: '👥',
         title: "You've reached your member limit",
-        description: "Standard accounts can have up to 3 members per bill (including you). Premium will remove this limit.",
+        description: "Standard accounts can have up to 15 members per bill (including you). Premium will remove this limit.",
     },
     none: {
         icon: '⚡',
         title: 'Splitify Premium',
-        description: "Your Standard plan covers 5 bills per month and 3 members per bill. Premium will remove both limits.",
+        description: "Your Standard plan covers 5 bills per month and 15 members per bill. Premium will remove both limits.",
     },
 };
 

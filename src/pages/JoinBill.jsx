@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
-import { getGuestSession, saveGuestSession } from "../lib/guestSession";
+import { getGuestToken, saveGuestSession } from "../lib/guestSession";
 import { ArrowRight, Hash, Mail, User, LogIn, AlertCircle, CheckCircle2, ArrowLeft } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
@@ -162,7 +162,7 @@ export default function JoinBill() {
             if (error) return toast.error(error.message);
 
             // A guest who is still signed in to this bill skips the remaining steps
-            if (getGuestSession()?.billId === invite.id) {
+            if (getGuestToken(invite.id)) {
                 navigate(`/bills/${invite.id}`);
                 return;
             }
