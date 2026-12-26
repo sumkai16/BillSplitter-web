@@ -1,248 +1,282 @@
-import { useEffect } from "react";
-import { Check } from "lucide-react";
-import { AmountInput, SegmentedControl, TextInput } from "./ui";
+import { useState } from "react";
+import { Check, StickyNote } from "lucide-react";
+import toast from "react-hot-toast";
+import { pickPeople } from "./ExpenseDraft";
+import ExpenseItems from "./ExpenseItems";
+import ExpensePeople from "./ExpensePeople";
+import { ReceiptPicker } from "./ReceiptPhoto";
+import { AmountInput, Field, INPUT, SegmentedControl, TextInput } from "./ui";
 import { CATEGORIES } from "../../lib/categories";
 import { formatMoney } from "../../lib/format";
-import { distributeEqually } from "../../lib/split";
+import { shrinkImage } from "../../lib/image";
+import { personKey, personName } from "../../lib/people";
+import { distributeEqually, toCents } from "../../lib/split";
 
-const SPLIT_TOLERANCE = 0.01; // allow ₱0.01 rounding diff in custom splits
+const SPLIT_OPTIONS = [
+  { value: "equal", label: "Equally" },
+  { value: "custom", label: "Custom split" },
+  { value: "items", label: "By item" },
+];
 
-//  Custom Split Rows 
+function EqualSplit({ draft, onChange, members }) {
+  const people = pickPeople(draft.people, members);
+  const amounts = [...new Set(Object.values(distributeEqually(draft.amount, people)))];
+  const count = `${people.length} ${people.length === 1 ? "person" : "people"}`;
+  let each = "";
+  if (people.length > 0) {
+    // Two amounts when it cannot be divided exactly: ₱33.34 or ₱33.33.
+    each = amounts.length ? `${amounts.map(formatMoney).join(" or ")} each, ${count}` : count;
+  }
+  return (
+    <div className="space-y-2">
+      <ExpensePeople
+        label="Split with (tap to leave someone out)"
+        members={members}
+        people={draft.people}
+        onChange={(value) => onChange({ people: value })}
+      />
+      <p aria-live="polite" className="text-sm font-semibold text-emerald-300">{each}</p>
+    </div>
+  );
+}
 
-function CustomSplitRows({ members, splits, onChange, expenseAmount }) {
-  const total = Object.values(splits).reduce((sum, v) => sum + Number(v || 0), 0);
-  const remaining = Number(expenseAmount || 0) - total;
-  const isBalanced = Math.abs(remaining) <= SPLIT_TOLERANCE;
+const evenly = (amount, keys) => {
+  const amounts = distributeEqually(amount, keys);
+  return Object.fromEntries(keys.map((key) => [key, amounts[key] || ""]));
+};
 
-  // Track which members are included
-  const includedKeys = members
-    .map(m => m.user_id || m.guest_id)
-    .filter(key => splits[key] !== undefined && splits[key] !== null && splits[key] !== '0' && Number(splits[key]) > 0 || splits[key] === '');
+function CustomSplit({ draft, onChange, members }) {
+  const { custom, amount } = draft;
+  const included = pickPeople(Object.keys(custom), members);
+  const left = toCents(amount) - included.reduce((sum, key) => sum + toCents(custom[key]), 0);
 
-  const isIncluded = (key) => {
-    // A member is included if they have any entry in splits (even 0 during editing)
-    return Object.prototype.hasOwnProperty.call(splits, key);
-  };
-
-  const handleToggle = (key) => {
-    const newSplits = { ...splits };
-    if (isIncluded(key)) {
-      // Exclude — remove from splits
-      delete newSplits[key];
-    } else {
-      // Include — add back with 0, then redistribute
-      newSplits[key] = '0';
-    }
-    // Redistribute among remaining included members
-    const includedKeys = Object.keys(newSplits);
-    if (includedKeys.length > 0 && Number(expenseAmount) > 0) {
-      const dist = distributeEqually(expenseAmount, includedKeys);
-      includedKeys.forEach(k => { newSplits[k] = dist[k]; });
-    }
-    onChange(newSplits);
-  };
-
-  const handleAmountChange = (key, value) => {
-    onChange({ ...splits, [key]: value });
+  const toggle = (key) => {
+    const keys = included.includes(key)
+      ? included.filter((k) => k !== key)
+      : pickPeople([...included, key], members);
+    // Share it out again, unless someone already typed their own amounts.
+    const even = evenly(amount, included);
+    const typed = included.some((k) => toCents(custom[k]) !== toCents(even[k]));
+    onChange({
+      custom: typed ? Object.fromEntries(keys.map((k) => [k, custom[k] ?? ""])) : evenly(amount, keys),
+    });
   };
 
   return (
-    <div className="space-y-2 pt-1">
-      <div className="flex items-center justify-between">
-        <p className="text-xs text-slate-400">Amount per person</p>
-        <p className={`text-xs font-semibold ${isBalanced ? 'text-emerald-400' : 'text-amber-400'}`}>
-          {isBalanced
-            ? '✓ Balanced'
-            : remaining > 0
-              ? `${formatMoney(remaining)} remaining`
-              : `${formatMoney(Math.abs(remaining))} over`
-          }
+    <div>
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <p aria-live="polite" className={`text-xs font-semibold ${left === 0 ? "text-emerald-400" : "text-amber-400"}`}>
+          {left === 0 ? "✓ Balanced" : `${formatMoney(Math.abs(left) / 100)} ${left > 0 ? "remaining" : "over"}`}
         </p>
+        <button
+          type="button"
+          onClick={() => onChange({ custom: evenly(amount, included) })}
+          className="-mr-2 min-h-11 rounded-lg px-2 text-xs font-semibold text-emerald-400 hover:text-emerald-300"
+        >
+          Make even
+        </button>
       </div>
-      {members.map(member => {
-        const name = member.member_type === 'guest'
-          ? `${member.guests?.first_name} ${member.guests?.last_name}`
-          : `${member.profiles?.first_name} ${member.profiles?.last_name}`;
-        const key = member.user_id || member.guest_id;
-        const included = isIncluded(key);
+      <div className="space-y-1">
+        {members.map((member) => {
+          const key = personKey(member);
+          const name = personName(member);
+          const on = included.includes(key);
+          return (
+            <div key={member.id} className="flex items-center gap-3">
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={on}
+                aria-label={`Include ${name}`}
+                onClick={() => toggle(key)}
+                className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 text-left text-sm ${on ? "text-slate-200" : "text-slate-400"}`}
+              >
+                <span
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${on
+                    ? "border-emerald-500 bg-emerald-500 text-black"
+                    : "border-slate-600"
+                    }`}
+                >
+                  {on && <Check className="h-3 w-3" />}
+                </span>
+                <span className="truncate">{name}</span>
+              </button>
+              {on ? (
+                <div className="w-32 shrink-0">
+                  <AmountInput
+                    label={`Amount for ${name}`}
+                    value={custom[key]}
+                    onChange={(e) => onChange({ custom: { ...custom, [key]: e.target.value } })}
+                  />
+                </div>
+              ) : (
+                <span className="w-32 shrink-0 pr-2 text-right text-xs text-slate-400">not included</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
-        return (
-          <div key={member.id} className={`flex items-center gap-3 p-2 rounded-lg transition ${!included ? 'opacity-40' : ''}`}>
-            {/* Checkbox */}
+/**
+ * The form to add or edit an expense. onChange takes a patch, or a function of the draft
+ * that returns one. onAnother, if given, adds a "Save and add another" button.
+ */
+export default function ExpenseForm({ draft, onChange, members, saving, onSubmit, submitLabel, nameRef, savedReceipt, hasReceipt, onAnother }) {
+  const [showNotes, setShowNotes] = useState(false);
+  const [readingPhoto, setReadingPhoto] = useState(false);
+  const photoUnchanged = draft.receipt === undefined;
+  const hasPhoto = photoUnchanged ? Boolean(hasReceipt) : Boolean(draft.receipt);
+
+  const changeSplitType = (split_type) => {
+    if (split_type === draft.split_type) return;
+    const patch = { split_type };
+    if (split_type === "custom" && !Object.values(draft.custom).some(Boolean)) {
+      const people = pickPeople(draft.people, members);
+      patch.custom = evenly(draft.amount, people.length ? people : members.map(personKey));
+    }
+    // Whoever was left out of the custom split stays left out.
+    if (draft.split_type === "custom") patch.people = pickPeople(Object.keys(draft.custom), members);
+    onChange(patch);
+  };
+
+  const pickPhoto = async (file) => {
+    setReadingPhoto(true);
+    try {
+      const receipt = await shrinkImage(file);
+      onChange({ receipt });
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setReadingPhoto(false);
+    }
+  };
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!saving && !readingPhoto) onSubmit();
+      }}
+    >
+      <fieldset disabled={saving} className="min-w-0 space-y-3">
+        <TextInput
+          ref={nameRef}
+          value={draft.name}
+          onChange={(e) => onChange({ name: e.target.value })}
+          placeholder="Expense name"
+          aria-label="Expense name"
+          maxLength={200}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          {draft.split_type === "items" ? (
+            <div className="min-w-0">
+              <span className="mb-1 block text-xs text-slate-400">Amount</span>
+              <p className="flex min-h-11 items-center text-sm text-slate-300">Added up below</p>
+            </div>
+          ) : (
+            <Field label="Amount">
+              <AmountInput value={draft.amount} onChange={(e) => onChange({ amount: e.target.value })} />
+            </Field>
+          )}
+          <Field label="Paid by">
+            <select
+              value={draft.paid_by}
+              onChange={(e) => onChange({ paid_by: e.target.value })}
+              className={`w-full ${INPUT}`}
+            >
+              {!members.some((m) => personKey(m) === draft.paid_by) && <option value="">Who paid?</option>}
+              {members.map((m) => (
+                <option key={m.id} value={personKey(m)}>
+                  {personName(m)}{m.member_type === "guest" ? " (guest)" : ""}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <SegmentedControl options={SPLIT_OPTIONS} value={draft.split_type} onChange={changeSplitType} />
+        {draft.split_type === "equal" && <EqualSplit draft={draft} onChange={onChange} members={members} />}
+        {draft.split_type === "custom" && <CustomSplit draft={draft} onChange={onChange} members={members} />}
+        {draft.split_type === "items" && <ExpenseItems draft={draft} onChange={onChange} members={members} />}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date">
+            <input
+              type="date"
+              value={draft.expense_date}
+              onChange={(e) => onChange({ expense_date: e.target.value })}
+              className={`w-full min-w-0 ${INPUT}`}
+            />
+          </Field>
+          <Field label="Category">
+            <select
+              value={draft.category}
+              onChange={(e) => onChange({ category: e.target.value })}
+              className={`w-full ${INPUT}`}
+            >
+              {Object.entries(CATEGORIES).map(([key, cat]) => (
+                <option key={key} value={key}>{cat.icon} {cat.label}</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {!showNotes && !draft.notes && (
             <button
               type="button"
-              role="checkbox"
-              aria-checked={included}
-              aria-label={`Include ${name}`}
-              onClick={() => handleToggle(key)}
-              className={`w-5 h-5 rounded flex items-center justify-center flex-shrink-0 border transition ${included
-                ? 'bg-emerald-500 border-emerald-500 text-black'
-                : 'border-slate-600 hover:border-slate-400'
-                }`}
+              onClick={() => setShowNotes(true)}
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-slate-700 px-2 text-sm font-medium text-slate-300 transition hover:border-slate-500"
             >
-              {included && <Check className="w-3 h-3" />}
+              <StickyNote className="h-4 w-4 shrink-0" />
+              Add note
             </button>
-
-            <span className={`text-sm flex-1 truncate ${included ? 'text-slate-300' : 'text-slate-400'}`}>
-              {name}
-            </span>
-
-            {/* Amount input — only shown if included */}
-            {included ? (
-              <div className="relative">
-                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₱</span>
-                <input
-                  type="number"
-                  aria-label={`Amount for ${name}`}
-                  placeholder="0.00"
-                  value={splits[key] || ''}
-                  onChange={e => handleAmountChange(key, e.target.value)}
-                  className="w-28 pl-7 pr-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm"
-                />
-              </div>
-            ) : (
-              <span className="text-xs text-slate-400 w-28 text-right pr-2">excluded</span>
-            )}
+          )}
+          <div className={hasPhoto ? "w-full" : "flex-[2] whitespace-nowrap"}>
+            <ReceiptPicker
+              image={photoUnchanged ? savedReceipt : draft.receipt}
+              attached={hasPhoto}
+              reading={readingPhoto}
+              onPick={pickPhoto}
+              onRemove={() => onChange({ receipt: hasReceipt ? null : undefined })}
+            />
           </div>
-        );
-      })}
-    </div>
+        </div>
+        {(showNotes || draft.notes) && (
+          <textarea
+            aria-label="Notes"
+            placeholder="Notes (optional)"
+            value={draft.notes}
+            onChange={(e) => onChange({ notes: e.target.value })}
+            autoFocus={showNotes}
+            className={`block min-h-20 w-full resize-none ${INPUT}`}
+          />
+        )}
+
+        <div className="flex gap-2 pt-2">
+          {onAnother && (
+            <button
+              type="button"
+              onClick={onAnother}
+              disabled={readingPhoto}
+              className="min-h-12 flex-1 rounded-xl border border-slate-700 px-2 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 disabled:opacity-50"
+            >
+              Save and add another
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={readingPhoto}
+            className="min-h-12 flex-1 rounded-xl bg-emerald-500 px-2 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
+          >
+            {saving ? "Saving..." : submitLabel}
+          </button>
+        </div>
+      </fieldset>
+    </form>
   );
-}
-
-//  Expense Form Fields (shared between Add and Edit modals)
-
-export function ExpenseFormFields({
-  form,
-  onChange,
-  members,
-  customSplits,
-  onCustomSplitsChange,
-}) {
-  const isCustomDisabled = members.length < 3;
-
-  useEffect(() => {
-    if (isCustomDisabled && form.split_type === "custom") {
-      onChange({ ...form, split_type: "equal" });
-      onCustomSplitsChange({});
-    }
-  }, [isCustomDisabled, form.split_type, form, onChange, onCustomSplitsChange]);
-
-  const SPLIT_OPTIONS = [
-    { value: "equal", label: "Split equally" },
-    {
-      value: "custom",
-      label: "Custom split",
-      disabled: isCustomDisabled,
-      disabledReason: "Custom split needs at least 3 members",
-    },
-  ];
-
-  return (
-    <div className="space-y-3">
-      <TextInput
-        value={form.name}
-        onChange={(e) => onChange({ ...form, name: e.target.value })}
-        placeholder="Expense name"
-      />
-      <div className="grid grid-cols-2 gap-3">
-        <AmountInput
-          value={form.amount}
-          onChange={(e) => onChange({ ...form, amount: e.target.value })}
-        />
-        <input
-          type="date"
-          aria-label="Date"
-          value={form.expense_date}
-          onChange={(e) => onChange({ ...form, expense_date: e.target.value })}
-          className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500/50 text-sm"
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <select
-          aria-label="Who paid?"
-          value={form.paid_by}
-          onChange={(e) => onChange({ ...form, paid_by: e.target.value })}
-          className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500/50 text-sm"
-        >
-          <option value="">Who paid?</option>
-          {members.map((member) => {
-            const name =
-              member.member_type === "guest"
-                ? `${member.guests?.first_name} ${member.guests?.last_name} (guest)`
-                : `${member.profiles?.first_name} ${member.profiles?.last_name}`;
-            const value =
-              member.member_type === "guest" ? member.guest_id : member.user_id;
-            return (
-              <option key={member.id} value={value}>
-                {name}
-              </option>
-            );
-          })}
-        </select>
-        <select
-          aria-label="Category"
-          value={form.category}
-          onChange={(e) => onChange({ ...form, category: e.target.value })}
-          className="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white focus:outline-none focus:border-emerald-500/50 text-sm"
-        >
-          {Object.entries(CATEGORIES).map(([key, cat]) => (
-            <option key={key} value={key}>{cat.icon} {cat.label}</option>
-          ))}
-        </select>
-      </div>
-      <SegmentedControl
-        options={SPLIT_OPTIONS}
-        value={form.split_type}
-        onChange={val => {
-          onChange({ ...form, split_type: val });
-          if (val === 'custom' && Number(form.amount) > 0) {
-            // Auto-fill equal amounts for all members, perfectly distributed
-            const keys = members.map(m => m.user_id || m.guest_id);
-            const filled = distributeEqually(form.amount, keys);
-            onCustomSplitsChange(filled);
-          }
-          if (val === 'equal') {
-            onCustomSplitsChange({});
-          }
-        }}
-      />
-      <textarea
-        placeholder="Notes (optional)"
-        value={form.notes}
-        onChange={(e) => onChange({ ...form, notes: e.target.value })}
-        className="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm min-h-[80px] resize-none"
-      />
-      {isCustomDisabled && (
-        <p className="text-[11px] text-slate-400">
-          Custom split is available once the bill has at least 3 members.
-        </p>
-      )}
-      {form.split_type === "custom" && (
-        <CustomSplitRows
-          members={members}
-          splits={customSplits}
-          onChange={onCustomSplitsChange}
-          expenseAmount={form.amount}
-        />
-      )}
-    </div>
-  );
-}
-
-//  Validation helpers
-
-export function validateExpenseForm(form, customSplits) {
-  if (!form.name.trim()) return 'Expense name is required';
-  if (!form.amount || isNaN(form.amount) || Number(form.amount) <= 0) return 'Enter a valid amount';
-  if (!form.paid_by) return 'Select who paid';
-  if (form.split_type === 'custom') {
-    const included = Object.keys(customSplits);
-    if (included.length === 0) return 'Include at least one member in the split';
-    const total = Object.values(customSplits).reduce((sum, v) => sum + Number(v || 0), 0);
-    const diff = Math.abs(total - Number(form.amount));
-    if (diff > SPLIT_TOLERANCE)
-      return `Split total ${formatMoney(total)} must equal ${formatMoney(form.amount)}`;
-  }
-  return null;
 }
