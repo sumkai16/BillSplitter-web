@@ -1,65 +1,34 @@
-import { Activity, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, useInView } from "framer-motion";
-import { useAuth } from "../context/AuthContext";
+import { Camera, Copy, HandCoins, ListChecks, Menu, Percent, QrCode, Share2, UserPlus, X } from "lucide-react";
+import CategoryIcon from "../components/CategoryIcon";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
-import {
-    Receipt, Users, Wallet,
-    ArrowRight, ChevronDown, Menu, X,
-    ActivityIcon,
-    HandCoinsIcon
-} from "lucide-react";
+import SplitDemo from "../components/SplitDemo";
+import { useAuth } from "../context/AuthContext";
+import { CATEGORIES } from "../lib/categories";
+import { formatMoney } from "../lib/format";
 
-function FadeIn({ children, delay = 0, className = "" }) {
-    const ref = useRef(null);
-    const inView = useInView(ref, { once: true, margin: "-80px" });
-
-    return (
-        <motion.div
-            ref={ref}
-            initial={{ opacity: 0, y: 32 }}
-            animate={inView ? { opacity: 1, y: 0 } : {}}
-            transition={{ duration: 0.6, delay, ease: "easeOut" }}
-            className={className}
-        >
-            {children}
-        </motion.div>
-    );
-}
+const SECTIONS = [["#how", "How It Works"], ["#features", "Features"]];
 
 function Navbar({ isAuthenticated }) {
     const [open, setOpen] = useState(false);
-    const [scrolled, setScrolled] = useState(false);
-
-    useEffect(() => {
-        const onScroll = () => setScrolled(window.scrollY > 20);
-        window.addEventListener("scroll", onScroll);
-        return () => window.removeEventListener("scroll", onScroll);
-    }, []);
 
     return (
         <PageNavbar
-            fixed
-            maxWidthClass="max-w-6xl"
-            className={open ? "bg-slate-950!" : scrolled ? "" : "border-transparent bg-transparent backdrop-blur-0"}
+            sticky
             left={<BrandLogo to={isAuthenticated ? "/dashboard" : "/landing"} />}
             center={
                 <>
-                    <a href="#about" className="text-sm font-medium text-slate-300 transition hover:text-emerald-400">About</a>
-                    <a href="#how" className="text-sm font-medium text-slate-300 transition hover:text-emerald-400">How It Works</a>
-                    <a href="#features" className="text-sm font-medium text-slate-300 transition hover:text-emerald-400">Features</a>
+                    {SECTIONS.map(([href, label]) => (
+                        <a key={href} href={href} className="inline-flex min-h-11 items-center text-sm font-medium text-slate-300 transition hover:text-white">{label}</a>
+                    ))}
                 </>
             }
             right={
                 <>
                     <div className="hidden md:flex items-center gap-2">
                         {isAuthenticated ? (
-                            <>
-                                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300">
-                                    Session active
-                                </span>
                                 <NavbarLink to="/dashboard" tone="primary">Open Dashboard</NavbarLink>
-                            </>
                         ) : (
                             <>
                                 <NavbarLink to="/login" tone="subtle">Sign In</NavbarLink>
@@ -82,7 +51,7 @@ function Navbar({ isAuthenticated }) {
         >
             {open && (
                 <nav id="phone-menu" aria-label="Main" className="border-t border-slate-800 px-4 pb-5 pt-2 md:hidden">
-                    {[["#about", "About"], ["#how", "How It Works"], ["#features", "Features"]].map(([href, label]) => (
+                    {SECTIONS.map(([href, label]) => (
                         <a
                             key={href}
                             href={href}
@@ -111,267 +80,137 @@ function Navbar({ isAuthenticated }) {
 
 function Hero({ isAuthenticated }) {
     return (
-        <section className="relative min-h-screen flex items-center justify-center overflow-hidden bg-gradient-to-br from-black via-slate-900 to-black pt-20 text-white">
-
-            <div className="absolute top-20 left-10 w-72 h-72 bg-emerald-500/20 rounded-full blur-3xl" />
-            <div className="absolute bottom-20 right-10 w-96 h-96 bg-emerald-400/10 rounded-full blur-3xl" />
-
-            <div className="relative max-w-5xl mx-auto px-6 text-center">
-
-                <motion.h1
-                    initial={{ opacity: 0, y: 24 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="text-5xl md:text-7xl font-extrabold mb-6"
-                >
-                    Split expenses.
-                    <span className="text-emerald-400"> Stay organized.</span>
-                </motion.h1>
-
-                <p className="text-lg md:text-xl text-slate-400 max-w-2xl mx-auto mb-10">
-                    Easily manage shared bills with friends, roommates, or teammates.
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-12 sm:px-8 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pb-28 lg:pt-20">
+            <div>
+                <h1 className="text-5xl font-bold leading-[1.02] tracking-[-0.035em] sm:text-6xl lg:text-7xl">
+                    Split the bill. Skip the math.
+                </h1>
+                <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-slate-300">
+                    Add what you spent and tap who shared it. Splitify works out who owes who,
+                    and friends can join from a link without an account.
                 </p>
-
-                {isAuthenticated && (
-                    <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-300 mb-6">
-                        Your session is active
-                    </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-
+                <div className="mt-9 flex flex-wrap gap-3">
                     <Link
                         to={isAuthenticated ? "/dashboard" : "/register"}
-                        className="group flex items-center gap-2 bg-emerald-500 text-black px-8 py-4 rounded-full font-bold hover:bg-emerald-400"
+                        className="inline-flex min-h-13 items-center justify-center rounded-xl max-sm:w-full bg-emerald-500 px-7 font-semibold text-slate-950 transition hover:bg-emerald-400"
                     >
-                        {isAuthenticated ? "Continue to Dashboard" : "Start for Free"}
-                        <ArrowRight className="w-4 h-4" />
+                        {isAuthenticated ? "Open your bills" : "Start for free"}
                     </Link>
-
-                    {!isAuthenticated && (
-                        <Link
-                            to="/login"
-                            className="bg-slate-900 border border-slate-700 text-white px-8 py-4 rounded-full font-bold"
-                        >
-                            Sign In
-                        </Link>
-                    )}
-
                     <Link
                         to="/join"
-                        className="bg-slate-900 border border-slate-700 text-white px-8 py-4 rounded-full font-bold"
+                        className="inline-flex min-h-13 items-center justify-center rounded-xl max-sm:w-full border border-slate-600 px-7 font-semibold text-white transition hover:border-slate-400 hover:bg-slate-900"
                     >
-                        Join a Bill
+                        I have an invite code
                     </Link>
-
                 </div>
-
-                <motion.div
-                    className="absolute bottom-[-100px] left-1/2 -translate-x-1/2 cursor-pointer"
-                    onClick={() => {
-                        const section = document.getElementById("about");
-                        if (section) section.scrollIntoView({ behavior: "smooth" });
-                    }}
-                >
-                    <ChevronDown className="w-6 h-6 text-slate-400 hover:text-emerald-400" />
-                </motion.div>
-
             </div>
+            <SplitDemo />
         </section>
     );
 }
 
-function About() {
-    return (
-        <section id="about" className="bg-black text-white py-24">
-
-            <div className="max-w-6xl mx-auto px-6 grid md:grid-cols-2 gap-16 items-center">
-
-                <FadeIn>
-                    <h2 className="text-4xl font-bold mb-6">
-                        What is Bill Splitting?
-                    </h2>
-
-                    <p className="text-slate-400 text-lg leading-relaxed mb-6">
-                        Bill splitting is the process of dividing shared expenses among multiple people.
-                        It commonly happens when friends share meals, roommates share utilities,
-                        or teams manage group expenses.
-                    </p>
-
-                    <p className="text-slate-400 text-lg leading-relaxed">
-                        Splitify simplifies this process by automatically calculating who owes what,
-                        allowing groups to manage expenses transparently and efficiently.
-                    </p>
-                </FadeIn>
-
-                <FadeIn delay={0.2}>
-                    <div className="bg-slate-900 p-10 rounded-2xl border border-slate-800">
-                        <p className="text-slate-400">
-                            Instead of manually computing expenses or sending multiple messages,
-                            Splitify organizes everything into a single shared bill system.
-                        </p>
-                    </div>
-                </FadeIn>
-
-            </div>
-        </section>
-    );
+/** A piece of the app's own interface, as an example. */
+function Sample({ children }) {
+    return <div aria-hidden="true" className="mt-6 flex min-h-19 items-center gap-3 rounded-xl border border-slate-700 bg-slate-900 px-4 text-sm">{children}</div>;
 }
 
 function HowItWorks() {
-
-    const steps = [
-        {
-            icon: <Receipt className="w-8 h-8 text-emerald-400" />,
-            title: "Create a Bill",
-            desc: "Add the expense and define the total amount."
-        },
-        {
-            icon: <Users className="w-8 h-8 text-emerald-400" />,
-            title: "Invite Participants",
-            desc: "Add friends or teammates to share the bill."
-        },
-        {
-            icon: <Wallet className="w-8 h-8 text-emerald-400" />,
-            title: "Track Balances",
-            desc: "Instantly see who owes what and settle payments."
-        }
-    ];
-
     return (
-        <section id="how" className="bg-slate-950 text-white py-24">
-
-            <div className="max-w-6xl mx-auto px-6">
-
-                <FadeIn className="text-center mb-16">
-                    <h2 className="text-4xl font-bold">
-                        How Splitify Works
-                    </h2>
-                </FadeIn>
-
-                <div className="grid md:grid-cols-3 gap-10">
-
-                    {steps.map((step, i) => (
-
-                        <FadeIn key={i} delay={i * 0.2}>
-
-                            <div className="bg-black border border-slate-800 p-8 rounded-2xl">
-
-                                <div className="mb-4">
-                                    {step.icon}
-                                </div>
-
-                                <h3 className="text-xl font-semibold mb-2">
-                                    {step.title}
-                                </h3>
-
-                                <p className="text-slate-400">
-                                    {step.desc}
-                                </p>
-
-                            </div>
-
-                        </FadeIn>
-
-                    ))}
-
-                </div>
-
+        <section id="how" className="scroll-mt-20 border-t border-slate-800 py-20 sm:py-28">
+            <div className="mx-auto max-w-6xl px-4 sm:px-8">
+                <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">From receipt to settled</h2>
+                <ol className="mt-12 grid gap-12 md:grid-cols-3 md:gap-8">
+                    <li>
+                        <h3 className="text-xl font-semibold">Add what was spent</h3>
+                        <p className="mt-2 leading-relaxed text-slate-300">Type the name and the amount. Everyone on the bill can add their own.</p>
+                        <Sample>
+                            <CategoryIcon category={CATEGORIES.accommodation} />
+                            <span className="min-w-0 flex-1">
+                                <span className="block font-semibold text-white">Transient house</span>
+                                <span className="text-slate-400">Paid by Ben</span>
+                            </span>
+                            <span className="font-semibold">{formatMoney(3000)}</span>
+                        </Sample>
+                    </li>
+                    <li>
+                        <h3 className="text-xl font-semibold">Send the link</h3>
+                        <p className="mt-2 leading-relaxed text-slate-300">Drop it in the group chat. Friends type their name and they're in.</p>
+                        <Sample>
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-slate-400">Invite code</span>
+                                <span className="font-mono font-semibold tracking-wider text-white">BAGUIO26</span>
+                            </span>
+                            <span className="inline-flex items-center gap-2 font-semibold text-emerald-400"><Share2 className="h-4 w-4" />Share link</span>
+                        </Sample>
+                    </li>
+                    <li>
+                        <h3 className="text-xl font-semibold">Pay each other back</h3>
+                        <p className="mt-2 leading-relaxed text-slate-300">See who should pay who, and copy the number to send it to.</p>
+                        <Sample>
+                            <span className="min-w-0 flex-1">
+                                <span className="block"><strong className="font-semibold text-white">You</strong> pay Ben <strong className="font-semibold text-rose-300">{formatMoney(600)}</strong></span>
+                                <span className="text-slate-400">GCash 0917 000 0000</span>
+                            </span>
+                            <span className="inline-flex items-center gap-2 font-semibold text-emerald-400"><Copy className="h-4 w-4" />Copy</span>
+                        </Sample>
+                    </li>
+                </ol>
             </div>
-
         </section>
     );
 }
 
+const FEATURES = [
+    [ListChecks, "Split by item", "Only the people who ordered it pay for it."],
+    [Percent, "Service charge, tips and discounts", "Shared in proportion to what each person had."],
+    [QrCode, "GCash and Maya", "Your number or QR code, shown to people who owe you."],
+    [HandCoins, "Part payments", "Pay some now. The rest stays on the bill."],
+    [Camera, "Receipt photos", "Attach the receipt so nobody has to ask."],
+    [UserPlus, "Same friends, next time", "Start a new bill with everyone from the last one."],
+];
+
 function Features() {
-
-    const features = [
-        { icon: <HandCoinsIcon className="w-8 h-8 text-emerald-400" />, text: "Automatic expense calculation" },
-        { icon: <Wallet className="w-8 h-8 text-emerald-400" />, text: "Real-time balance tracking" },
-        { icon: <Users className="w-8 h-8 text-emerald-400" />, text: "Simple group expense management" },
-        { icon: <ActivityIcon className="w-8 h-8 text-emerald-400" />, text: "Clear payment summaries" }
-    ];
-
     return (
-        <section id="features" className="bg-black text-white py-24">
-
-            <div className="max-w-6xl mx-auto px-6">
-
-                <FadeIn className="text-center mb-16">
-                    <h2 className="text-4xl font-bold">
-                        Key Features
-                    </h2>
-                </FadeIn>
-
-                <div className="grid md:grid-cols-2 gap-8">
-
-                    {features.map((feature, i) => (
-
-                        <FadeIn key={i} delay={i * 0.15}>
-
-                            <div className="flex items-center gap-4 bg-slate-900 p-6 rounded-xl border border-slate-800">
-
-                                <div className="bg-emerald-500/10 p-3 rounded-lg">
-                                    {feature.icon}
-                                </div>
-
-                                <p className="text-slate-300">
-                                    {feature.text}
-                                </p>
-
-                            </div>
-
-                        </FadeIn>
-
+        <section id="features" className="scroll-mt-20 border-t border-slate-800 py-20 sm:py-28">
+            <div className="mx-auto grid max-w-6xl gap-12 px-4 sm:px-8 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+                <h2 className="text-4xl font-bold tracking-tight sm:text-5xl lg:sticky lg:top-32 lg:self-start">For the bills that aren't simple</h2>
+                <dl className="divide-y divide-slate-800 border-y border-slate-800">
+                    {FEATURES.map(([Icon, title, text]) => (
+                        <div key={title} className="grid grid-cols-[1.5rem_1fr] items-center gap-x-5 py-5 sm:grid-cols-[1.5rem_1fr_1.2fr] sm:items-baseline">
+                            <Icon aria-hidden="true" className="h-5 w-5 text-emerald-400 sm:self-start sm:mt-1" />
+                            <dt className="text-lg font-semibold">{title}</dt>
+                            <dd className="col-start-2 mt-1 text-slate-300 sm:col-start-3 sm:mt-0">{text}</dd>
+                        </div>
                     ))}
-
-                </div>
-
+                </dl>
             </div>
-
         </section>
     );
 }
 
 function Footer() {
     return (
-        <footer className="bg-black border-t border-slate-800 text-slate-400 py-12">
-
-            <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
-
-                <img src="/hlogo.webp" width="447" height="120" loading="lazy" alt="Splitify" className="h-8 w-auto" />
-
-                <nav className="flex items-center gap-6 text-sm">
-
-                    <a href="#about" className="hover:text-white">About</a>
-                    <a href="#how" className="hover:text-white">How it Works</a>
-                    <a href="#features" className="hover:text-white">Features</a>
-
-                </nav>
-
-                <p className="text-xs text-slate-400">
-                    © {new Date().getFullYear()} BillSplitter. All rights reserved.
-                </p>
-
+        <footer className="border-t border-slate-800 py-10 text-sm text-slate-400">
+            <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-4 sm:px-8">
+                <img src="/hlogo.webp" width="447" height="120" loading="lazy" alt="Splitify" className="-ml-[13px] h-8 w-auto" />
+                <p>© {new Date().getFullYear()} Splitify</p>
             </div>
-
         </footer>
     );
 }
 
 export default function LandingPage() {
-    const { user } = useAuth();
-    const isAuthenticated = Boolean(user);
+    const isAuthenticated = Boolean(useAuth().user);
 
     return (
-        <div className="font-sans antialiased bg-black text-white">
-
+        <div className="bg-page text-white">
             <Navbar isAuthenticated={isAuthenticated} />
-            <Hero isAuthenticated={isAuthenticated} />
-            <About />
-            <HowItWorks />
-            <Features />
+            <main>
+                <Hero isAuthenticated={isAuthenticated} />
+                <HowItWorks />
+                <Features />
+            </main>
             <Footer />
-
         </div>
     );
 }

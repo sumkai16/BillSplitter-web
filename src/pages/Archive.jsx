@@ -45,7 +45,7 @@ export default function Archive() {
     );
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-black via-slate-900 to-black text-white">
+        <div className="min-h-screen bg-page text-white">
             <Toaster position="top-center" />
 
             <PageNavbar
@@ -62,8 +62,7 @@ export default function Archive() {
             <div className="max-w-6xl mx-auto px-6 py-8">
                 <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                     <div>
-                        <p className="text-sm text-slate-400">Archive</p>
-                        <h1 className="mt-2 text-2xl font-semibold text-white">Archived Bills</h1>
+                        <h1 className="text-3xl font-bold tracking-tight text-white">Archived bills</h1>
                     </div>
                     <div className="relative w-full max-w-sm">
                         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -73,7 +72,7 @@ export default function Archive() {
                             placeholder="Search by name or code..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full rounded-2xl border border-slate-800 bg-slate-900/60 px-11 py-3 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all shadow-inner backdrop-blur-sm"
+                            className="w-full min-h-11 rounded-xl border border-slate-700 bg-slate-900 px-11 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
                         />
                     </div>
                 </div>
@@ -84,13 +83,12 @@ export default function Archive() {
                     </div>
                 ) : archivedBills.length === 0 ? (
                     <div className="text-center py-20">
-                        <span className="text-4xl">📦</span>
-                        <p className="text-slate-400 text-sm mt-3">No archived bills yet.</p>
+                        <p className="font-semibold text-white">No archived bills yet</p>
+                        <p className="mt-1 text-sm text-slate-300">Archive a bill when everyone has paid, and it moves here.</p>
                     </div>
                 ) : filteredArchivedBills.length === 0 ? (
-                    <div className="text-center py-20 rounded-[28px] border border-dashed border-slate-800 bg-slate-900/40">
-                        <span className="text-4xl">🔍</span>
-                        <p className="text-slate-400 text-sm mt-3">No archives match your search.</p>
+                    <div className="text-center py-20">
+                        <p className="font-semibold text-white">No archived bills match your search</p>
                     </div>
                 ) : (
                     <div className="space-y-3">
@@ -100,7 +98,7 @@ export default function Archive() {
                                 initial={{ opacity: 0, y: 20 }}
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{ delay: i * 0.05 }}
-                                className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-slate-800 hover:border-slate-700 transition cursor-pointer"
+                                className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-slate-800 bg-slate-900 hover:border-slate-700 transition cursor-pointer"
                                 onClick={() => navigate(`/bills/${bill.id}`)}
                             >
                                 <div className="min-w-0">
@@ -116,9 +114,6 @@ export default function Archive() {
                                     </p>
                                 </div>
                                 <div className="flex shrink-0 items-center gap-2">
-                                    <span className="text-xs px-2 py-1 rounded-full bg-gray-800 text-gray-400 font-medium">
-                                        archived
-                                    </span>
                                     {bill.host_id === user.id && <button
                                         onClick={(e) => {
                                             e.stopPropagation();

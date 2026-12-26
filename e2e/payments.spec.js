@@ -171,7 +171,7 @@ test('the summary says who pays whom, and when all is settled', async ({ page })
 
   await page.getByRole('button', { name: 'Mark as paid' }).click()
   await page.getByRole('button', { name: 'Save payment' }).click()
-  await expect(page.getByText('All balances are settled!')).toBeVisible()
+  await expect(page.getByText('Everyone is settled up.')).toBeVisible()
   await share.click()
   await expect.poll(() => copied(page)).toContain('All settled')
 })

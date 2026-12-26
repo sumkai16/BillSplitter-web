@@ -1,5 +1,63 @@
 @import "tailwindcss";
 
+/* Hanken Grotesk (SIL Open Font License, see assets/fonts). It has its own peso sign. */
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./assets/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122;
+}
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("./assets/fonts/hanken-grotesk-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-02C5, U+1E00-1EFF, U+20A0-20AB, U+20AD-20CF;
+}
+
+@theme {
+  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, sans-serif;
+
+  /* The page itself. Panels on it are slate-900, lines are slate-800. */
+  --color-page: #0a0e0c;
+  /* Greys with a little of the logo's green, instead of the default blue. */
+  --color-slate-50: #f3f6f4;
+  --color-slate-100: #e5ebe7;
+  --color-slate-200: #d0d8d3;
+  --color-slate-300: #b5c0b9;
+  --color-slate-400: #93a098;
+  --color-slate-500: #68756d;
+  --color-slate-600: #48544d;
+  --color-slate-700: #323c36;
+  --color-slate-800: #232b27;
+  --color-slate-900: #151b18;
+  --color-slate-950: #0e1311;
+}
+
 :root {
   color-scheme: dark;
+  accent-color: var(--color-emerald-500);
+  scrollbar-color: var(--color-slate-700) transparent;
+}
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--color-page);
+    /* Digits of equal width, so amounts line up under each other. */
+    font-variant-numeric: tabular-nums;
+  }
+  h1, h2, h3 { text-wrap: balance; }
+  ::selection { background: var(--color-emerald-500); color: #04120c; }
+  :focus-visible { outline: 2px solid var(--color-emerald-400); outline-offset: 2px; }
+  input, textarea { caret-color: var(--color-emerald-400); }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+}
+
+/* The torn bottom edge of the receipt on the landing page. */
+.receipt {
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - 7px) no-repeat,
+    conic-gradient(from -45deg at bottom, #000 90deg, transparent 0) bottom / 14px 7px repeat-x;
 }

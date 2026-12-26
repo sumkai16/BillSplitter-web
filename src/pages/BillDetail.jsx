@@ -15,19 +15,11 @@ import { formatMoney } from "../lib/format";
 import { firstNameOf, personKey, userMessage } from "../lib/people";
 import { copyText, shareOrCopy } from "../lib/share";
 import { supabase } from "../lib/supabase";
+import { TOAST_STYLE } from "../lib/toast";
 import { motion, AnimatePresence } from "framer-motion";
 import { Archive, Check, Link2, LogOut, Pencil, Plus, Share2, Trash2, UserCircle, X } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import { calculateBalances, calculateSettlements } from "../utils/settlement";
-
-const TOAST_STYLE = {
-  style: {
-    background: "#1e293b",
-    color: "#fff",
-    border: "1px solid #334155",
-    fontSize: "13px",
-  },
-};
 
 export default function BillDetail() {
   const { id } = useParams();
@@ -223,15 +215,8 @@ export default function BillDetail() {
   };
 
   return (
-    <div className="min-h-screen bg-[#050816] text-white">
+    <div className="min-h-screen bg-page text-white">
       <Toaster position="top-center" toastOptions={TOAST_STYLE} />
-
-      {/* Ambient Neon Blobs */}
-      <div className="pointer-events-none fixed inset-0 overflow-hidden">
-        <div className="absolute left-0 top-0 h-[28rem] w-[28rem] bg-emerald-500/12 blur-[140px]" />
-        <div className="absolute right-0 top-16 h-[24rem] w-[24rem] bg-cyan-500/10 blur-[120px]" />
-        <div className="absolute bottom-0 left-1/3 h-[20rem] w-[20rem] bg-emerald-300/8 blur-[120px]" />
-      </div>
 
       <PageNavbar
         sticky
@@ -279,7 +264,7 @@ export default function BillDetail() {
                     if (isHost && !isArchived) startRename();
                   }}
                 >
-                  <h1 className="text-lg font-black text-white tracking-tight truncate transition-colors group-hover:text-emerald-50">
+                  <h1 className="text-lg font-bold text-white tracking-tight truncate transition-colors group-hover:text-emerald-50">
                     {bill.name}
                   </h1>
                   {isHost && !isArchived && (
@@ -293,7 +278,6 @@ export default function BillDetail() {
               {!editingBillName && (
                 <div className="flex items-center gap-2.5 text-xs text-slate-400 font-medium">
                   <div className="flex items-center gap-1">
-                    <UserCircle className="w-3 h-3 text-slate-400" />
                     <span className="whitespace-nowrap">
                       {members.length} {members.length === 1 ? "person" : "people"}{isArchived && " · Archived"}
                     </span>
@@ -308,7 +292,7 @@ export default function BillDetail() {
       {/* Page content */}
       <div className="relative max-w-6xl mx-auto px-4 pt-5 pb-28 space-y-4 sm:px-6 sm:py-8 sm:space-y-6">
         {/* Where the viewer stands, then how to invite people */}
-        <section className="flex flex-col gap-5 rounded-3xl border border-slate-800 bg-slate-900/70 p-5 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
+        <section className="flex flex-col gap-5 rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <h2
               className={`text-2xl font-bold tracking-tight text-balance [overflow-wrap:anywhere] sm:text-3xl ${
@@ -336,7 +320,7 @@ export default function BillDetail() {
           </div>
 
           {!isArchived && (
-            <div className="flex shrink-0 items-center justify-between gap-3 rounded-2xl bg-slate-950/60 p-3 pl-4">
+            <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl bg-slate-800 p-3 pl-4">
               <div>
                 <p className="text-xs text-slate-400">Invite code</p>
                 <button
@@ -349,7 +333,7 @@ export default function BillDetail() {
               </div>
               <button
                 onClick={shareInvite}
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-800 px-4 text-sm font-semibold text-white transition hover:bg-slate-700"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-slate-700 px-4 text-sm font-semibold text-white transition hover:bg-slate-600"
               >
                 <Share2 className="h-4 w-4" />
                 Share link
@@ -363,7 +347,7 @@ export default function BillDetail() {
         )}
 
         {guestToken && (
-          <section aria-label="Your private link" className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6">
+          <section aria-label="Your private link" className="flex flex-col gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6">
             <p className="text-sm text-slate-300">
               Save your private link so you can open this bill on another phone. Don't share it: anyone who has it can use the bill as you.
             </p>
@@ -381,14 +365,14 @@ export default function BillDetail() {
           {/* Main column */}
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-4">
-              <div className="grid w-full grid-cols-3 items-center gap-1 rounded-2xl border border-slate-800 bg-slate-950/60 p-1.5 sm:flex sm:w-auto">
+              <div className="grid w-full grid-cols-3 items-center gap-1 rounded-xl bg-slate-900 p-1 sm:flex sm:w-auto">
                 {["expenses", "members", "balances"].map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setActiveTab(tab)}
-                    className={`min-h-11 whitespace-nowrap px-1 rounded-[14px] text-[13px] font-semibold transition-colors sm:px-5 sm:text-sm duration-300 ${activeTab === tab
-                      ? "bg-slate-800 text-emerald-400 shadow-[0_0_15px_rgba(0,0,0,0.3)] border border-slate-700/50"
-                      : "text-slate-400 hover:text-white hover:bg-slate-800/30"
+                    className={`min-h-11 whitespace-nowrap px-1 rounded-lg text-sm font-semibold transition-colors sm:px-5  ${activeTab === tab
+                      ? "bg-slate-700 text-white"
+                      : "text-slate-300 hover:text-white"
                       }`}
                   >
                     {tab === "expenses"
@@ -402,7 +386,7 @@ export default function BillDetail() {
               {canAddExpense && (
                 <button
                   onClick={openAddExpense}
-                  className="hidden min-h-12 items-center gap-2 rounded-2xl bg-emerald-500 px-5 text-sm font-bold text-black transition hover:bg-emerald-400 sm:inline-flex"
+                  className="hidden min-h-12 items-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 sm:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   Add Expense
@@ -435,10 +419,10 @@ export default function BillDetail() {
       </div>
       {/* On phones the main action stays within reach of the thumb */}
       {canAddExpense && activeTab === "expenses" && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-[#050816] px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-800 bg-page px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden">
           <button
             onClick={openAddExpense}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 text-base font-bold text-black active:bg-emerald-400"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 text-base font-semibold text-slate-950 active:bg-emerald-400"
           >
             <Plus className="h-5 w-5" />
             Add Expense
@@ -449,7 +433,7 @@ export default function BillDetail() {
       <AnimatePresence>
         {confirming === "archive" && (
           <BillConfirm
-            key="archive" title="Archive Bill?" icon={Archive} tone="amber"
+            key="archive" title="Archive Bill?" tone="amber"
             action="Yes, Archive" busyAction="Archiving..." busy={working}
             onConfirm={handleArchiveBill} onClose={() => setConfirming(null)}
           >
@@ -458,7 +442,7 @@ export default function BillDetail() {
         )}
         {confirming === "delete" && (
           <BillConfirm
-            key="delete" title="Delete Bill?" icon={Trash2}
+            key="delete" title="Delete Bill?"
             action="Yes, Delete" busyAction="Deleting..." busy={working}
             onConfirm={handleDeleteBill} onClose={() => setConfirming(null)}
           >
@@ -470,7 +454,7 @@ export default function BillDetail() {
         )}
         {confirming === "leave" && (
           <BillConfirm
-            key="leave" title="Leave Bill?" icon={LogOut}
+            key="leave" title="Leave Bill?"
             action="Yes, Leave" busyAction="Leaving..." busy={working}
             onConfirm={handleLeaveBill} onClose={() => setConfirming(null)}
           >

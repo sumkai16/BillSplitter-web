@@ -50,8 +50,8 @@ export default function BillLateJoiners({ members, expenses, refresh }) {
   };
 
   return (
-    <section aria-label="People who joined late" className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-4 sm:px-6">
-      <div className="divide-y divide-amber-500/20">
+    <section aria-label="People who joined late" className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:px-6">
+      <div className="divide-y divide-slate-800">
         {shown.map(({ member, count }) => {
           const name = shortName(member);
           const them = count === 1 ? "it" : "them";
@@ -64,7 +64,7 @@ export default function BillLateJoiners({ members, expenses, refresh }) {
                 <button
                   onClick={() => include(member)}
                   disabled={adding !== null}
-                  className="min-h-11 rounded-xl bg-amber-400 px-4 text-sm font-bold text-black transition hover:bg-amber-300 disabled:opacity-60"
+                  className="min-h-11 rounded-xl bg-amber-400 px-4 text-sm font-semibold text-slate-950 transition hover:bg-amber-300 disabled:opacity-60"
                 >
                   {adding === member.id ? "Adding..." : `Add ${name} to ${them}`}
                 </button>

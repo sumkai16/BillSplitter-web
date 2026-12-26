@@ -6,7 +6,8 @@ import { buildExpense, callRpc, draftFromExpense, errorText, readDetails } from 
 import ExpenseForm from "./ExpenseForm";
 import { ReceiptRetry, ReceiptThumb } from "./ReceiptPhoto";
 import { ModalHeader } from "./ui";
-import { CATEGORIES } from "../../lib/categories";
+import CategoryIcon from "../CategoryIcon";
+import { categoryOf } from "../../lib/categories";
 import { formatMoney } from "../../lib/format";
 import { personKey, personName } from "../../lib/people";
 import { toCents } from "../../lib/split";
@@ -62,7 +63,7 @@ export default function ExpenseDetails({ expense, bill, members, viewerId, isHos
   const nameOf = (id) => personName(members.find((m) => personKey(m) === id));
   const addedBy = expense.created_by !== expense.paid_by
     && members.find((m) => personKey(m) === expense.created_by);
-  const category = CATEGORIES[expense.category] || CATEGORIES.other;
+  const category = categoryOf(expense);
 
   const loadReceipt = useCallback(async () => {
     try {
@@ -170,28 +171,22 @@ export default function ExpenseDetails({ expense, bill, members, viewerId, isHos
 
       {mode === "view" && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-700/40 bg-slate-800/60 p-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="mb-1 flex items-center gap-2">
-                  <span className="text-lg" title={category.label}>{category.icon}</span>
-                  <p className="min-w-0 font-semibold text-white [overflow-wrap:anywhere]">{expense.name}</p>
-                </div>
-                <p className="mt-1 text-xs text-slate-400">
-                  {LONG_DATE.format(new Date(`${expense.expense_date}T00:00`))}
+          <div>
+            <div className="flex items-start gap-3">
+              <CategoryIcon category={category} className="h-11 w-11" />
+              <div className="min-w-0 flex-1">
+                <p className="text-lg font-semibold leading-snug text-white [overflow-wrap:anywhere]">{expense.name}</p>
+                <p className="mt-0.5 text-sm text-slate-300">
+                  {nameOf(expense.paid_by)} paid on {LONG_DATE.format(new Date(`${expense.expense_date}T00:00`))}
                 </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  Paid by {nameOf(expense.paid_by)} • {SPLIT_TEXT[expense.split_type]}
-                </p>
-                {addedBy && <p className="mt-1 text-xs text-slate-400">Added by {personName(addedBy)}</p>}
+                {addedBy && <p className="text-sm text-slate-400">Added by {personName(addedBy)}</p>}
               </div>
-              <span className="shrink-0 text-xl font-bold text-emerald-400">{formatMoney(expense.amount)}</span>
+              <span className="shrink-0 text-xl font-bold text-white">{formatMoney(expense.amount)}</span>
             </div>
             {expense.notes && (
-              <div className="mt-4 whitespace-pre-line border-t border-slate-700/40 pt-3 text-sm text-slate-300 [overflow-wrap:anywhere]">
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">Notes</p>
+              <p className="mt-4 whitespace-pre-line rounded-xl bg-slate-800 px-4 py-3 text-sm text-slate-200 [overflow-wrap:anywhere]">
                 {expense.notes}
-              </div>
+              </p>
             )}
           </div>
 
@@ -227,31 +222,18 @@ export default function ExpenseDetails({ expense, bill, members, viewerId, isHos
           )}
 
           <div>
-            <p className="mb-2 text-xs text-slate-400">Split breakdown</p>
-            <div className="space-y-2">
+            <h3 className="text-sm font-semibold text-white">{SPLIT_TEXT[expense.split_type]}</h3>
+            <ul className="mt-1 divide-y divide-slate-800">
               {expense.expense_splits.length === 0 && (
-                <p className="py-3 text-center text-xs text-slate-400">No split data</p>
+                <li className="py-3 text-sm text-slate-400">No split data</li>
               )}
               {expense.expense_splits.map((split) => (
-                <div key={split.id} className="flex items-center gap-3">
-                  <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-emerald-600 to-teal-600 text-xs font-bold text-white">
-                    {nameOf(split.user_id).charAt(0).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="mb-1 flex items-center justify-between gap-3">
-                      <span className="truncate text-xs text-slate-300">{nameOf(split.user_id)}</span>
-                      <span className="text-xs font-semibold text-white">{formatMoney(split.amount)}</span>
-                    </div>
-                    <div className="h-1 overflow-hidden rounded-full bg-slate-800">
-                      <div
-                        className="h-full rounded-full bg-emerald-500"
-                        style={{ width: `${Math.round((split.amount / expense.amount) * 100)}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
+                <li key={split.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <span className="truncate text-slate-200">{nameOf(split.user_id)}</span>
+                  <span className="font-semibold text-white">{formatMoney(split.amount)}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
         </div>
       )}
@@ -281,18 +263,10 @@ export default function ExpenseDetails({ expense, bill, members, viewerId, isHos
 
       {mode === "delete" && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-rose-500/20 bg-rose-950/30 p-5 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-rose-500/30 bg-rose-950">
-              <Trash2 className="h-5 w-5 text-rose-400" />
-            </div>
-            <p className="text-sm font-semibold text-white">Are you sure?</p>
-            <p className="mt-2 text-xs leading-relaxed text-slate-400 [overflow-wrap:anywhere]">
-              <span className="font-medium text-white">{expense.name}</span>
-              {" — "}
-              <span className="font-semibold text-rose-300">{formatMoney(expense.amount)}</span>
-              <br />This will permanently remove this expense and all its splits.
-            </p>
-          </div>
+          <p className="text-slate-300 [overflow-wrap:anywhere]">
+            <strong className="text-white">{expense.name}</strong> ({formatMoney(expense.amount)}) will be removed from
+            the bill, and what everyone owes will change. You can't undo this.
+          </p>
           <div className="flex gap-3">
             <button
               type="button"
@@ -308,7 +282,6 @@ export default function ExpenseDetails({ expense, bill, members, viewerId, isHos
               disabled={saving}
               className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-rose-500 text-sm font-semibold text-white transition hover:bg-rose-400 disabled:opacity-50"
             >
-              <Trash2 className="h-3.5 w-3.5" />
               {saving ? "Deleting..." : "Yes, Delete"}
             </button>
           </div>

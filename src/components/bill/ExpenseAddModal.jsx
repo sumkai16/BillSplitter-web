@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import ModalShell from "../ModalShell";
 import { buildExpense, callRpc, errorText, hasTyped, newDraft, nextDraft } from "./ExpenseDraft";
@@ -16,13 +16,12 @@ export default function ExpenseAddModal({ bill, members, viewerId, guestToken, r
   const [photoFailed, setPhotoFailed] = useState(null); // { expenseId, image, another }
   const nameRef = useRef(null);
 
-  const focusName = useCallback(() => requestAnimationFrame(() => nameRef.current?.focus()), []);
-
+  // Start at the name, also for the next expense. Every draft has its own id.
   useEffect(() => {
     // Not autoFocus: the pop-up must first remember which button to give the focus back to.
-    const frame = focusName();
+    const frame = requestAnimationFrame(() => nameRef.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, [focusName]);
+  }, [draft.id]);
 
   useEffect(() => {
     if (hasTyped(draft)) unsaved.set(draftKey, draft);
@@ -36,7 +35,6 @@ export default function ExpenseAddModal({ bill, members, viewerId, guestToken, r
     if (!another) return onClose();
     setPhotoFailed(null);
     setDraft(nextDraft(draft));
-    focusName();
   };
 
   const save = async (another) => {

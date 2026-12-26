@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link2, X } from "lucide-react";
 import toast from "react-hot-toast";
+import Avatar from "./Avatar";
 import { copyText } from "../../lib/share";
 import { guestLink } from "../../lib/guestSession";
 import { firstNameOf, personName, userMessage } from "../../lib/people";
@@ -12,7 +13,6 @@ export default function MemberRow({ member, billId, isHost, isArchived, onRemove
   const [copying, setCopying] = useState(false);
   const name = personName(member);
   const isGuest = member.member_type === "guest";
-  const initials = name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2);
 
   let about = member.profiles?.username ? `@${member.profiles.username}` : "";
   if (isGuest) about = ["Guest", member.guests?.email].filter(Boolean).join(" · ");
@@ -35,17 +35,15 @@ export default function MemberRow({ member, billId, isHost, isArchived, onRemove
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-800/70 bg-slate-900/60 p-4 transition hover:border-slate-700">
-      <div aria-hidden="true" className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-600 flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
-        {initials}
-      </div>
+    <li className="flex flex-wrap items-center gap-3 p-4 sm:px-5">
+      <Avatar member={member} />
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-semibold text-white truncate">{name}</p>
-        {about && <p className="text-xs text-slate-400 truncate">{about}</p>}
-        {isGuest && !member.opened && <p className="text-xs text-amber-300">Hasn't opened the bill yet</p>}
+        <p className="font-semibold text-white truncate">{name}</p>
+        {about && <p className="text-sm text-slate-400 truncate">{about}</p>}
+        {isGuest && !member.opened && <p className="text-sm text-amber-300">Hasn't opened the bill yet</p>}
       </div>
       {member.role === "host" && (
-        <span className="text-xs px-2 py-0.5 rounded-full font-medium bg-emerald-950 text-emerald-400">host</span>
+        <span className="text-sm text-slate-400">Host</span>
       )}
       {isHost && isGuest && (
         <button
@@ -76,11 +74,11 @@ export default function MemberRow({ member, billId, isHost, isArchived, onRemove
             onFocus={(e) => e.target.select()}
             className="min-h-11 w-full min-w-0 rounded-xl border border-slate-700 bg-slate-950 px-3 text-sm text-slate-300"
           />
-          <button onClick={() => copyText(link, "Link copied")} className="min-h-11 shrink-0 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-black">
+          <button onClick={() => copyText(link, "Link copied")} className="min-h-11 shrink-0 rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-slate-950">
             Copy
           </button>
         </div>
       )}
-    </div>
+    </li>
   );
 }

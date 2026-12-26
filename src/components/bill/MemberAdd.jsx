@@ -102,7 +102,7 @@ export default function MemberAdd({ bill, members, full, onClose, refresh }) {
             <button
               type="submit"
               disabled={adding || full}
-              className="min-h-11 shrink-0 rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-black transition hover:bg-emerald-400 disabled:opacity-50"
+              className="min-h-11 shrink-0 rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
             >
               Add
             </button>

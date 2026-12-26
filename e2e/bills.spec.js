@@ -202,7 +202,7 @@ test('remove a member, but not one with expenses', async ({ page }) => {
   await ok(admin.from('expense_splits').insert({ expense_id: expense.id, user_id: ben.id, amount: 20 }))
   await page.getByRole('button', { name: 'Members (3)' }).click()
   const remove = async (name) => {
-    await page.getByText(name, { exact: true }).locator('xpath=ancestor::div[contains(@class,"p-4")][1]').getByRole('button').click()
+    await page.getByText(name, { exact: true }).locator('xpath=ancestor::li[1]').getByRole('button').click()
     await page.getByRole('button', { name: 'Yes, Remove' }).click()
   }
   await remove('Ben User')

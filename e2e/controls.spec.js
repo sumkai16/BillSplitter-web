@@ -47,10 +47,10 @@ test('spending chart gives each category its own colour', async ({ page }) => {
     .map((category) => ({ bill_id: bill.id, name: category, amount: 10, paid_by: host.id, category }))))
   await login(page, host)
   await page.goto(`/bills/${bill.id}`)
-  const slices = page.locator('svg circle[stroke-dasharray]')
+  const slices = page.locator('[data-slice]')
   await expect(slices).toHaveCount(7)
-  const colours = await slices.evaluateAll((els) => els.map((el) => getComputedStyle(el).stroke))
-  expect(colours).not.toContain('none')
+  const colours = await slices.evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
+  expect(colours).not.toContain('rgba(0, 0, 0, 0)')
   expect(new Set(colours).size).toBe(7)
 })
 
