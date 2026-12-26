@@ -24,8 +24,6 @@ const LIMIT_COPY = {
 const PREMIUM_FEATURES = [
     'Unlimited bills per month',
     'Unlimited members per bill',
-    'Priority support',
-    'Advanced expense analytics',
 ];
 
 export default function UpgradeModal({ open, onClose, limitType = 'bills' }) {
