@@ -18,6 +18,7 @@ import toast, { Toaster } from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import PageNavbar, { BrandLogo, NavbarButton } from "../components/PageNavbar";
+import PasswordRules from "../components/PasswordRules";
 import { getConfirmPasswordError, getPasswordError } from "../utils/passwordValidation";
 
 const accountBadge = {
@@ -543,7 +544,9 @@ function ChangePasswordModal({ email, onClose }) {
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter a strong password"
+                aria-label="New password"
+                aria-describedby="password-rules"
+                placeholder="New password"
                 className="w-full pr-11 px-4 py-3 rounded-[14px] bg-slate-950/50 border border-slate-800/80 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500/50 text-sm transition-all"
                 autoComplete="new-password"
               />
@@ -556,15 +559,7 @@ function ChangePasswordModal({ email, onClose }) {
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            {password ? (
-              <p className="text-xs text-slate-400">
-                {getPasswordError(password) ? (
-                  <span className="text-rose-400/90">{getPasswordError(password)}</span>
-                ) : (
-                  <span className="text-emerald-400/90">Looks good.</span>
-                )}
-              </p>
-            ) : null}
+            <PasswordRules id="password-rules" password={password} />
           </div>
 
           <div className="space-y-2">

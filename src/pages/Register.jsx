@@ -6,6 +6,7 @@ import { User, Mail, Lock, AtSign, ArrowRight } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
+import PasswordRules from "../components/PasswordRules";
 import {
   getPasswordError,
   getConfirmPasswordError,
@@ -31,20 +32,8 @@ const FORM_DEFAULT = {
 
 function getEmailError(value) {
   if (!value?.trim()) return "This field is required";
-  if (/\s/.test(value)) return "Email cannot contain spaces";
-
-  const atCount = (value.match(/@/g) || []).length;
-  if (atCount === 0) return 'Email must include "@"';
-  if (atCount > 1) return 'Email must contain only one "@"';
-
-  const [local, domain] = value.split("@");
-  if (!local) return "Email must include a username before @";
-  if (!domain) return "Email must include a domain after @";
-  if (!domain.includes(".")) return "Email domain must include a dot";
-  if (domain.startsWith(".") || domain.endsWith("."))
-    return "Email domain cannot start or end with a dot";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
-    return "Please enter a valid email address";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()))
+    return "Enter a valid email, like name@example.com";
 
   return "";
 }
@@ -248,7 +237,7 @@ export default function Register() {
   //  Register form 
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center bg-gradient-to-br from-black via-slate-900 to-black text-white p-6">
+    <div className="relative min-h-screen flex items-center justify-center bg-gradient-to-br from-black via-slate-900 to-black text-white px-6 pt-24 pb-6">
       <BackgroundBlobs />
       <Toaster position="top-center" toastOptions={TOAST_STYLE} />
       <PageNavbar
@@ -294,10 +283,13 @@ export default function Register() {
 
           <div className="grid md:grid-cols-2 gap-4">
             <InputField icon={Lock} name="password" type="password" placeholder="Password"
+              autoComplete="new-password" aria-describedby="password-rules"
               value={form.password} onChange={handleChange} error={fieldErrors.password} />
             <InputField icon={Lock} name="confirmPassword" type="password" placeholder="Confirm Password"
+              autoComplete="new-password"
               value={form.confirmPassword} onChange={handleChange} error={fieldErrors.confirmPassword} />
           </div>
+          <PasswordRules id="password-rules" password={form.password} />
 
           <motion.button
             whileTap={{ scale: 0.98 }}

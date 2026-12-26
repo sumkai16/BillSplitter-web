@@ -34,11 +34,32 @@ test('unconfirmed account cannot log in', async ({ page }) => {
   await expect(page.getByText('Incorrect email or password')).toBeVisible()
 })
 
-test('register validates password strength and confirmation', async ({ page }) => {
-  await fillRegister(page, { email: `${uid()}@example.com`, username: uid(), password: 'weak' })
-  await expect(page.getByText('Password must be 8-16 characters')).toBeVisible()
-  await fillRegister(page, { email: `${uid()}@example.com`, username: uid(), confirm: 'Different1!' })
+test('register lists every password rule and ticks them off', async ({ page }) => {
+  await page.goto('/register')
+  const rules = page.getByRole('list', { name: 'Password requirements' }).getByRole('listitem')
+  await expect(rules).toHaveCount(3)
+  for (const [password, done] of [['', 0], ['abc', 1], ['abcdefgh', 2], ['abcdefg1', 3]]) {
+    await page.locator('[name=password]').fill(password)
+    await expect(rules.filter({ hasText: '(done)' })).toHaveCount(done)
+  }
+})
+
+test('register rejects weak, mismatched and too long passwords', async ({ page }) => {
+  const details = () => ({ email: `${uid()}@example.com`, username: uid() })
+  await fillRegister(page, { ...details(), password: 'weak' })
+  await expect(page.getByText('Password is missing something from the list')).toBeVisible()
+  await fillRegister(page, { ...details(), confirm: 'Different1!' })
   await expect(page.getByText('Passwords do not match')).toBeVisible()
+  await fillRegister(page, { ...details(), password: 'a1'.repeat(40) })
+  await expect(page.getByText('Password is too long')).toBeVisible()
+  await fillRegister(page, { username: uid(), email: 'not-an-email' })
+  await expect(page.getByText('Enter a valid email, like name@example.com')).toBeVisible()
+})
+
+test('a password with only letters and a number is accepted', async ({ page }) => {
+  const id = uid()
+  await fillRegister(page, { email: `${id}@example.com`, username: id, password: 'splitify1' })
+  await expect(page.getByText('Check your email')).toBeVisible()
 })
 
 test('register rejects an email or username already in use', async ({ page }) => {
