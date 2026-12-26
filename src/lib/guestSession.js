@@ -30,10 +30,11 @@ export const isGuestAnywhere = () => Object.keys(readAll()).length > 0;
 /** A guest's way back in from any device. After "#", so it is never sent to a server. */
 export const guestLink = (billId, token) => `${window.location.origin}/bills/${billId}#guest=${token}`;
 
-/** Opens a personal link: keeps its token and takes it out of the address bar. */
+/** Opens a personal link: keeps its token and takes it out of the address bar. Returns it. */
 export function takeGuestLink(billId) {
   const token = new URLSearchParams(window.location.hash.slice(1)).get("guest");
-  if (!token) return;
+  if (!token) return null;
   saveGuestSession({ billId, token, expiresAt: new Date(Date.now() + 90 * 86_400_000).toISOString() });
   window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  return token;
 }

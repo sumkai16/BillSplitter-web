@@ -6,13 +6,14 @@ import { distributeEqually, splitByItem, toCents } from "../../lib/split";
 import { supabase } from "../../lib/supabase";
 
 const MAX_CENTS = 999_999_999_999; // numeric(12, 2) in the database
-const MAX_DETAILS = 20_000; // characters, also a limit in the database
+const MAX_DETAILS = 60_000; // characters, also a limit in the database
 
 // In a list of people, null means everyone on the bill.
 let lastItemId = 0;
 export const newItem = () => ({ id: ++lastItemId, name: "", amount: "", people: null });
 
 export const newDraft = (paidBy) => ({
+  id: crypto.randomUUID?.(), // so that saving again after a lost reply cannot add it twice
   name: "",
   amount: "",
   paid_by: paidBy || "",

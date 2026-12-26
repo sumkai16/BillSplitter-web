@@ -46,7 +46,7 @@ export default function ExpenseAddModal({ bill, members, viewerId, guestToken, r
     setSaving(true);
     let expenseId;
     try {
-      expenseId = await callRpc("save_expense", { p_bill: bill.id, p_expense: expense, p_token: guestToken });
+      expenseId = await callRpc("save_expense", { p_bill: bill.id, p_expense: { ...expense, id: draft.id }, p_token: guestToken });
     } catch (err) {
       toast.error(errorText(err, "Couldn't add the expense. Check your internet and try again."));
       setSaving(false);

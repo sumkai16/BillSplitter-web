@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import PageNavbar, { BrandLogo } from "../components/PageNavbar";
@@ -58,8 +58,10 @@ export default function BillDetail() {
   //  Fetch bill data
 
   const userId = user?.id;
+  const loadedRef = useRef(null); // the bill now on screen
   const fetchBillData = useCallback(async () => {
-    takeGuestLink(id);
+    const linkToken = takeGuestLink(id);
+    if (linkToken) await supabase.rpc("open_guest_link", { p_token: linkToken });
     const token = getGuestToken(id);
     if (!userId && !token) {
       navigate(isGuestAnywhere() ? "/join" : "/login");
@@ -71,10 +73,14 @@ export default function BillDetail() {
       p_token: token,
     });
 
+    if (error) {
+      console.error("[fetchBillData]", error);
+      // A weak signal must not throw anybody off a bill they are looking at.
+      if (loadedRef.current === id) return;
+    }
     if (error || !data) {
-      if (error) console.error("[fetchBillData]", error);
-      else if (token) clearGuestSession(id); // removed from the bill, or expired
-      toast.error("Bill not found");
+      if (!error && token) clearGuestSession(id); // removed from the bill, or expired
+      toast.error(error ? "Couldn't load the bill. Check your internet and try again." : "Bill not found");
       navigate(userId ? "/dashboard" : "/join");
       return;
     }
@@ -86,6 +92,7 @@ export default function BillDetail() {
     setPayments(data.payments);
     setViewerId(data.viewer_id);
     setGuestToken(data.viewer_id === userId ? null : token);
+    loadedRef.current = id;
     setLoading(false);
   }, [id, userId, navigate]);
 
@@ -403,23 +410,20 @@ export default function BillDetail() {
               )}
             </div>
 
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeTab}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.15 }}
-              >
-                {activeTab === "expenses" && (
-                  <ExpensesTab {...shared} canAddExpense={canAddExpense} adding={addingExpense} onAddingChange={setAddingExpense} />
-                )}
-                {activeTab === "members" && <MembersTab {...shared} />}
-                {activeTab === "balances" && (
-                  <BalancesTab {...shared} balances={balances} settlements={settlements} />
-                )}
-              </motion.div>
-            </AnimatePresence>
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.15 }}
+            >
+              {activeTab === "expenses" && (
+                <ExpensesTab {...shared} canAddExpense={canAddExpense} adding={addingExpense} onAddingChange={setAddingExpense} />
+              )}
+              {activeTab === "members" && <MembersTab {...shared} />}
+              {activeTab === "balances" && (
+                <BalancesTab {...shared} balances={balances} settlements={settlements} />
+              )}
+            </motion.div>
           </div>
 
           {/* Side column */}

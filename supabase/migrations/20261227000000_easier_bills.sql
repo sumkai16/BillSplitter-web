@@ -31,15 +31,26 @@ language sql stable security definer set search_path = '' as $$
   ) end
 $$;
 
+-- Null for a personal link that the host made and the guest has not opened yet.
+alter table public.guest_sessions add column opened_at timestamptz default now();
+
+-- Internal: whether a guest has been on the bill themselves.
+create function public.guest_opened(p_member uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.guest_sessions
+                 where member_id = p_member and opened_at is not null)
+$$;
+
 -- Internal: starts a session for a guest and returns what the browser has to keep.
-create function public.new_guest_session(p_member uuid) returns jsonb
+create function public.new_guest_session(p_member uuid, p_opened boolean default true) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   v_token text := gen_random_uuid()::text || gen_random_uuid()::text;
   v_expires timestamptz := now() + interval '90 days';
 begin
-  insert into public.guest_sessions (token_hash, member_id, expires_at)
-  values (encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), p_member, v_expires);
+  insert into public.guest_sessions (token_hash, member_id, expires_at, opened_at)
+  values (encode(sha256(convert_to(v_token, 'UTF8')), 'hex'), p_member, v_expires,
+    case when p_opened then now() end);
   return jsonb_build_object('status', 'joined', 'token', v_token, 'expires_at', v_expires,
     'bill_id', (select bill_id from public.bill_members where id = p_member));
 end $$;
@@ -73,7 +84,7 @@ language sql stable security definer set search_path = '' as $$
       'id', g.id, 'first_name', g.first_name, 'last_name', g.last_name) order by m.created_at), '[]')
     from public.bill_members m join public.guests g on g.id = m.guest_id
     where m.bill_id = b.id
-      and not exists (select 1 from public.guest_sessions s where s.member_id = m.id)))
+      and not public.guest_opened(m.id)))
   from public.bill_for_code(p_code) b
 $$;
 
@@ -93,7 +104,7 @@ begin
   if p_guest is not null then
     select m.id into v_member from public.bill_members m
     where m.bill_id = b.id and m.guest_id = p_guest
-      and not exists (select 1 from public.guest_sessions s where s.member_id = m.id);
+      and not public.guest_opened(m.id);
     if v_member is null then
       raise exception 'That name was already taken. Ask the host for your personal link.';
     end if;
@@ -186,8 +197,15 @@ begin
                  where m.id = p_member and m.guest_id is not null and public.is_bill_host(m.bill_id)) then
     raise exception 'Only the host can make a link for a guest';
   end if;
-  return public.new_guest_session(p_member);
+  return public.new_guest_session(p_member, false);
 end $$;
+
+-- The guest's browser calls this when it opens a personal link.
+create function public.open_guest_link(p_token text) returns void
+language sql security definer set search_path = '' as $$
+  update public.guest_sessions set opened_at = now()
+  where token_hash = encode(sha256(convert_to(p_token, 'UTF8')), 'hex') and opened_at is null
+$$;
 
 -- ---------------------------------------------------------------- expenses
 alter table public.expenses drop constraint expenses_split_type_check;
@@ -197,7 +215,7 @@ alter table public.expenses add constraint expenses_split_type_check
 -- details is only for 'items': what was ordered, by whom, and the service charge and tip.
 alter table public.expenses
   add column created_by uuid default auth.uid(),
-  add column details jsonb check (length(details::text) <= 20000);
+  add column details jsonb check (length(details::text) <= 60000);
 -- Expenses on archived bills are normally locked.
 alter table public.expenses disable trigger check_expense;
 update public.expenses e set created_by = b.host_id from public.bills b where b.id = e.bill_id;
@@ -206,7 +224,8 @@ alter table public.expenses enable trigger check_expense;
 -- Saves an expense and its split together, so a lost connection cannot leave half of it.
 -- p_expense: name, amount, paid_by, split_type, category, expense_date, notes, details
 -- and splits [{user_id, amount}]. Anyone on the bill can add; the host and whoever added
--- it can change it.
+-- it can change it. The browser may choose the id of a new expense (p_expense.id), so that
+-- trying again after a lost reply updates the expense instead of adding it twice.
 create function public.save_expense(
   p_bill uuid, p_expense jsonb, p_id uuid default null, p_token text default null
 ) returns uuid
@@ -232,13 +251,20 @@ begin
     raise exception 'The split must add up to the total';
   end if;
 
+  if p_id is null and exists (
+    select 1 from public.expenses
+    where id = (p_expense ->> 'id')::uuid and bill_id = p_bill and created_by = me
+  ) then
+    p_id := (p_expense ->> 'id')::uuid;
+  end if;
+
   if p_id is null then
     if (select count(*) from public.expenses where bill_id = p_bill) >= 500 then
       raise exception 'This bill has too many expenses. Please start a new one.';
     end if;
-    insert into public.expenses (bill_id, name, amount, paid_by, split_type, category,
+    insert into public.expenses (id, bill_id, name, amount, paid_by, split_type, category,
       expense_date, notes, details, created_by)
-    values (p_bill, v_name, v_amount, (p_expense ->> 'paid_by')::uuid, v_type,
+    values (coalesce((p_expense ->> 'id')::uuid, gen_random_uuid()), p_bill, v_name, v_amount, (p_expense ->> 'paid_by')::uuid, v_type,
       coalesce(p_expense ->> 'category', 'other'),
       coalesce((p_expense ->> 'expense_date')::date, (now() at time zone 'Asia/Manila')::date),
       p_expense ->> 'notes', case when v_type = 'items' then p_expense -> 'details' end, me)
@@ -405,8 +431,7 @@ begin
       select coalesce(jsonb_agg(jsonb_build_object(
         'id', m.id, 'role', m.role, 'member_type', m.member_type,
         'user_id', m.user_id, 'guest_id', m.guest_id, 'joined_at', m.created_at,
-        'opened', m.user_id is not null
-          or exists (select 1 from public.guest_sessions s where s.member_id = m.id),
+        'opened', m.user_id is not null or public.guest_opened(m.id),
         'pay', case when p.id is not null and (p.gcash <> '' or p.maya <> '' or p.pay_qr is not null)
             and public.can_see_pay(p_bill, v_viewer, p.id)
           then jsonb_build_object('gcash', p.gcash, 'maya', p.maya, 'has_qr', p.pay_qr is not null) end,
@@ -519,7 +544,8 @@ end $$;
 
 -- ---------------------------------------------------------------- who may call what
 revoke execute on all functions in schema public from public;
-revoke execute on function public.bill_viewer(uuid, text), public.new_guest_session(uuid),
+revoke execute on function public.bill_viewer(uuid, text), public.new_guest_session(uuid, boolean),
+  public.guest_opened(uuid), public.open_guest_link(text),
   public.check_new_guest_name(uuid, text, text), public.can_see_pay(uuid, uuid, uuid),
   public.join_by_name(text, text, text, uuid), public.guest_link(uuid),
   public.save_expense(uuid, jsonb, uuid, text), public.delete_expense(uuid, text),
@@ -527,7 +553,7 @@ revoke execute on function public.bill_viewer(uuid, text), public.new_guest_sess
   public.set_receipt(uuid, text, text), public.get_pay_qr(uuid, uuid, text),
   public.recent_people(uuid), public.copy_bill(uuid, text),
   public.leave_bill(uuid, text), public.delete_bill(uuid) from anon, authenticated;
-grant execute on function public.join_by_name(text, text, text, uuid),
+grant execute on function public.join_by_name(text, text, text, uuid), public.open_guest_link(text),
   public.save_expense(uuid, jsonb, uuid, text), public.delete_expense(uuid, text),
   public.get_receipt(uuid, text), public.set_receipt(uuid, text, text),
   public.get_pay_qr(uuid, uuid, text), public.leave_bill(uuid, text) to anon, authenticated;
