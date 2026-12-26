@@ -19,6 +19,7 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import PageNavbar, { BrandLogo, NavbarButton } from "../components/PageNavbar";
 import PasswordRules from "../components/PasswordRules";
+import ProfilePayments from "../components/ProfilePayments";
 import { getConfirmPasswordError, getPasswordError } from "../utils/passwordValidation";
 
 const accountBadge = {
@@ -117,7 +118,7 @@ export default function UserProfile() {
 
   const handleSave = async () => {
     if (!profile) return;
-    if (!form.firstName.trim() || !form.lastName.trim() || !form.username.trim())
+    if (!form.firstName.trim() || !form.username.trim())
       return toast.error("Please complete all required fields");
 
     const emailError = getEmailError(form.email);
@@ -259,7 +260,6 @@ export default function UserProfile() {
                     label="Last Name"
                     value={form.lastName}
                     onChange={handleChange("lastName")}
-                    required
                   />
                   <ProfileField
                     label="Username"
@@ -373,6 +373,8 @@ export default function UserProfile() {
                   </motion.button>
                 </div>
               </motion.div>
+
+              {profile && <ProfilePayments profile={profile} onSaved={setProfile} />}
 
               {/* Change Password Modal */}
               <AnimatePresence>

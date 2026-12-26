@@ -18,6 +18,7 @@ test('the person who owes sees it first, marks it paid, and can undo', async ({ 
 
   await page.getByRole('button', { name: 'Settle up' }).click()
   await page.getByRole('button', { name: 'Mark as paid' }).click()
+  await page.getByRole('button', { name: 'Save payment' }).click() // the full amount is filled in
   await expect(page.getByRole('heading', { name: "You're all settled up" })).toBeVisible()
   await expect(page.getByText('Ben User paid Ana User')).toBeVisible()
   await page.reload()
