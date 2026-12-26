@@ -43,6 +43,8 @@ function getFieldError(name, value, form) {
 
   if (["firstName", "lastName", "nickname", "username"].includes(name)) {
     if (!trimmed) return "This field is required";
+    if (name === "username" && !/^[^@\s]{1,30}$/.test(trimmed))
+      return "Up to 30 characters, no spaces or @";
   }
   if (name === "email") return getEmailError(value);
   if (name === "password") {

@@ -72,10 +72,10 @@ test('register rejects an email or username already in use', async ({ page }) =>
 test('wrong password shows an error', async ({ page }) => {
   const user = await createUser()
   await page.goto('/login')
-  await page.getByPlaceholder('Email address').fill(user.email)
+  await page.getByPlaceholder('Email or username').fill(user.email)
   await page.getByPlaceholder('Password').fill('Wrong123!')
   await page.locator('button[type=submit]').click()
-  await expect(page.getByText('Incorrect email or password')).toBeVisible()
+  await expect(page.getByText('Incorrect email, username or password')).toBeVisible()
 })
 
 test('session survives a reload and sign out ends it', async ({ page }) => {
@@ -107,7 +107,7 @@ test('forgot password: reset by email, then log in with the new password', async
 
   await page.evaluate(() => localStorage.clear())
   await page.goto('/login')
-  await page.getByPlaceholder('Email address').fill(user.email)
+  await page.getByPlaceholder('Email or username').fill(user.email)
   await page.getByPlaceholder('Password').fill('NewPassw0rd!')
   await page.locator('button[type=submit]').click()
   await expect(page).toHaveURL(/\/dashboard/)
@@ -131,4 +131,23 @@ test('profile name can be edited', async ({ page }) => {
   await expect(page.getByText('Profile updated')).toBeVisible()
   await page.reload()
   await expect(first).toHaveValue('After')
+})
+
+test('one login field takes a username, @username or email', async ({ page }) => {
+  const user = await createUser('Mia')
+  for (const typed of [user.username, `@${user.username.toUpperCase()}`, ` ${user.email} `, `@${user.email}`]) {
+    await login(page, { email: typed })
+    await page.getByRole('button', { name: 'Sign out' }).click()
+    await expect(page).not.toHaveURL(/\/dashboard/)
+  }
+  await page.goto('/login')
+  await page.locator('button[type=submit]').click()
+  await expect(page.getByText('Enter your email or username')).toBeVisible()
+  await expect(page.getByText('Enter your password')).toBeVisible()
+  for (const typed of [user.username, 'nobody-here']) {
+    await page.getByPlaceholder('Email or username').fill(typed)
+    await page.getByPlaceholder('Password').fill('Wrong123')
+    await page.locator('button[type=submit]').click()
+    await expect(page.getByText('Incorrect email, username or password').first()).toBeVisible()
+  }
 })

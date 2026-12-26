@@ -2,77 +2,30 @@ import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Mail, Lock, ArrowRight } from "lucide-react";
+import { User, Lock, ArrowRight } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import { afterLoginPath } from "../lib/invite";
 import PageNavbar, { BrandLogo, NavbarLink } from "../components/PageNavbar";
 
 export default function Login() {
 
-  const [email, setEmail] = useState("");
-  const [emailError, setEmailError] = useState("");
+  const [login, setLogin] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [password, setPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [formError, setFormError] = useState("");
 
   const { signIn } = useAuth();
   const navigate = useNavigate();
   const { search } = useLocation();
 
-  const getEmailError = (value) => {
-
-    if (!value || value.trim() === "") return "";
-
-    if (/\s/.test(value)) return "Email cannot contain spaces";
-
-    const atCount = (value.match(/@/g) || []).length;
-
-    if (atCount === 0) return 'Email must include "@"';
-
-    if (atCount > 1) return 'Email must contain only one "@"';
-
-    const [local, domain] = value.split("@");
-
-    if (!local) return "Email must include a username before @";
-
-    if (!domain) return "Email must include a domain after @";
-
-    if (!domain.includes(".")) return "Email domain must include a dot";
-
-    if (domain.startsWith(".") || domain.endsWith("."))
-      return "Email domain cannot start or end with a dot";
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
-      return "Please enter a valid email address";
-
-    return "";
-  };
-
   const handleSubmit = async (e) => {
 
     e.preventDefault();
 
-    if (!email && !password) {
-      setFormError("All fields are required");
-      return;
-    }
-
-    if (!email || !password) {
-      if (!password) setPasswordError("Password is required");
-      if (!email) setEmailError("This field is required");
-      return;
-    }
-
-    const emailValidation = getEmailError(email);
-
-    if (emailValidation) {
-      setEmailError(emailValidation);
-      return;
-    }
-
-    if (!password) {
-      setPasswordError("Password is required");
+    if (!login.trim() || !password) {
+      setLoginError(login.trim() ? "" : "Enter your email or username");
+      setPasswordError(password ? "" : "Enter your password");
       return;
     }
 
@@ -80,12 +33,13 @@ export default function Login() {
 
     try {
 
-      await signIn(email, password);
+      await signIn(login, password);
       navigate(afterLoginPath(search));
 
-    } catch {
+    } catch (err) {
 
-      toast.error("Incorrect email or password");
+      const known = err.code === "P0001" || err.status === 429;
+      toast.error(known ? err.message : "Incorrect email, username or password");
 
     } finally {
 
@@ -137,27 +91,30 @@ export default function Login() {
 
           <div className="relative">
 
-            <Mail className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
+            <User className="absolute left-3 top-3.5 text-slate-400 w-4 h-4" />
 
             <input
-              type="email"
-              placeholder="Email address"
-              value={email}
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-label="Email or username"
+              placeholder="Email or username"
+              value={login}
               onChange={(e) => {
 
                 const nextValue = e.target.value;
 
-                setEmail(nextValue);
-                setEmailError(getEmailError(nextValue));
-                setFormError("");
+                setLogin(nextValue);
+                setLoginError("");
 
               }}
               className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800/70 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm transition"
             />
 
-            {emailError && (
+            {loginError && (
               <p className="mt-1 ml-1 text-xs text-red-400">
-                {emailError}
+                {loginError}
               </p>
             )}
 
@@ -169,6 +126,8 @@ export default function Login() {
 
             <input
               type="password"
+              autoComplete="current-password"
+              aria-label="Password"
               placeholder="Password"
               value={password}
               onChange={(e) => {
@@ -176,8 +135,7 @@ export default function Login() {
                 const nextValue = e.target.value;
 
                 setPassword(nextValue);
-                setPasswordError(nextValue ? "" : "Password is required");
-                setFormError("");
+                setPasswordError("");
 
               }}
               className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-700 bg-slate-800/70 text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 text-sm transition"
@@ -233,46 +191,6 @@ export default function Login() {
         </p>
 
       </motion.div>
-
-      {formError && (
-
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-
-          <div
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setFormError("")}
-          />
-
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="relative w-full max-w-sm rounded-3xl bg-slate-900 border border-slate-800 p-6 text-center"
-          >
-
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-900/40 text-emerald-400 text-xl">
-              !
-            </div>
-
-            <h3 className="text-lg font-semibold">
-              Missing Details
-            </h3>
-
-            <p className="text-sm text-slate-400 mt-2">
-              {formError}
-            </p>
-
-            <button
-              onClick={() => setFormError("")}
-              className="mt-5 w-full rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black py-2.5 text-sm font-semibold transition"
-            >
-              Okay
-            </button>
-
-          </motion.div>
-
-        </div>
-
-      )}
 
     </div>
   );
