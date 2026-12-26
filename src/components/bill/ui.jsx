@@ -16,9 +16,10 @@ export function ModalHeader({ title, onClose, children }) {
       <div className="flex items-center gap-2">
         {children}
         <button
+          type="button"
           onClick={onClose}
           aria-label="Close"
-          className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-400"
+          className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-slate-800 transition text-slate-400"
         >
           <X className="w-4 h-4" />
         </button>
@@ -33,9 +34,11 @@ export function SegmentedControl({ options, value, onChange }) {
       {options.map((opt) => (
         <button
           key={opt.value}
+          type="button"
+          aria-pressed={value === opt.value}
           onClick={() => onChange(opt.value)}
-          className={`flex-1 px-4 py-2 rounded-lg text-xs font-bold transition-all duration-300 ${value === opt.value
-            ? "bg-slate-800 text-white shadow-lg"
+          className={`min-h-11 flex-1 px-2 py-2 rounded-lg text-xs font-bold transition-all duration-300 ${value === opt.value
+            ? "bg-slate-700 text-white shadow-lg"
             : "text-slate-400 hover:text-slate-300 hover:bg-slate-800/20"
             }`}
         >
@@ -49,6 +52,7 @@ export function SegmentedControl({ options, value, onChange }) {
 export function DashedAddButton({ onClick, icon: Icon, label, disabled = false, title }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       disabled={disabled}
       title={title}
@@ -72,6 +76,20 @@ export function DashedAddButton({ onClick, icon: Icon, label, disabled = false, 
   );
 }
 
+/** The look of every input. Text under 16px makes iPhones zoom in, so it is larger on phones. */
+export const INPUT =
+  "min-h-11 px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-base sm:text-sm";
+
+/** A small label above an input or select. */
+export function Field({ label, children }) {
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1 block text-xs text-slate-400">{label}</span>
+      {children}
+    </label>
+  );
+}
+
 export function TextInput({
   value,
   onChange,
@@ -80,21 +98,19 @@ export function TextInput({
   className = "",
   ...rest
 }) {
-  const base =
-    "w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm";
   return (
     <input
       type={type}
       value={value}
       onChange={onChange}
       placeholder={placeholder}
-      className={`${base} ${className}`}
+      className={`w-full ${INPUT} ${className}`}
       {...rest}
     />
   );
 }
 
-export function AmountInput({ value, onChange, placeholder = "0.00" }) {
+export function AmountInput({ value, onChange, placeholder = "0.00", label = "Amount" }) {
   return (
     <div className="relative">
       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">
@@ -103,11 +119,13 @@ export function AmountInput({ value, onChange, placeholder = "0.00" }) {
       <input
         type="number"
         inputMode="decimal"
-        aria-label="Amount"
+        min="0"
+        step="any"
+        aria-label={label}
         value={value}
         onChange={onChange}
         placeholder={placeholder}
-        className="w-full pl-8 pr-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500/50 text-sm"
+        className={`w-full ${INPUT} pl-7!`}
       />
     </div>
   );
