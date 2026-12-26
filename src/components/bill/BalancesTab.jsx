@@ -134,6 +134,18 @@ export default function BalancesTab({
                 </span>
               </Link>
             )}
+            {isOwed && userId && viewer?.pay && !viewer.shares_pay && !isArchived && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-slate-700 bg-slate-900/50 p-4 text-sm text-slate-300 sm:flex-row sm:items-center sm:justify-between">
+                <span>Your GCash or Maya details are hidden here, because someone else added you to this bill.</span>
+                <button
+                  onClick={() => savePayment(supabase.rpc("share_pay", { p_bill: bill.id }), "People who owe you here can now see them")}
+                  disabled={savingPayment}
+                  className="min-h-11 shrink-0 rounded-xl border border-slate-600 px-4 font-semibold text-white transition hover:border-slate-400 hover:bg-slate-800 disabled:opacity-50"
+                >
+                  Show my details
+                </button>
+              </div>
+            )}
             {mine.length > 0 && others.length > 0 && (
               <h4 className="pt-2 text-xs font-semibold text-slate-400">Between other people</h4>
             )}

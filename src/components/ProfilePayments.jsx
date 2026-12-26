@@ -75,7 +75,7 @@ export default function ProfilePayments({ profile, onSaved }) {
         </div>
         <div>
           <h3 id="payment-details" className="text-lg font-bold tracking-tight text-white">Payment details</h3>
-          <p className="text-sm text-slate-400">Only people who owe you money on a shared bill can see these.</p>
+          <p className="text-sm text-slate-400">Shown only to people who owe you, on bills you host, join or add an expense to.</p>
         </div>
       </div>
 

@@ -546,7 +546,7 @@ test('only a person with nothing on the bill can leave, and the host cannot', as
 })
 
 // Known holes in 20261227000000_easier_bills.sql. Turn these on once the database is fixed.
-test.fixme('nobody can collect payment details by making up a debt to a stranger', async () => {
+test('nobody can collect payment details by making up a debt to a stranger', async () => {
   const [victim, thief] = await Promise.all(['Victim', 'Thief'].map(createUser))
   await ok(admin.from('profiles').update({ gcash: '0917 000 1111', pay_qr: IMAGE }).eq('id', victim.id))
   const client = await signedInClient(thief)
@@ -558,7 +558,7 @@ test.fixme('nobody can collect payment details by making up a debt to a stranger
   expect(await ok(client.rpc('get_pay_qr', { p_bill: bill.id, p_person: victim.id }))).toBeNull()
 })
 
-test.fixme('a member cannot save values that break the bill for everyone', async () => {
+test('a member cannot save values that break the bill for everyone', async () => {
   const { ana, ben, bill, benClient } = await richBill()
   const good = expenseBy(ana.id, { [ben.id]: 2 })
   for (const [why, expense] of [
@@ -567,4 +567,48 @@ test.fixme('a member cannot save values that break the bill for everyone', async
     ['huge category', { ...good, category: 'c'.repeat(100_000) }],
     ['same person twice', { ...good, splits: [{ user_id: ben.id, amount: 1 }, { user_id: ben.id.toUpperCase(), amount: 1 }] }],
   ]) expect((await save(benClient, bill, expense)).error, why).not.toBeNull()
+})
+
+test('payment details stay hidden until their owner shares them on the bill', async () => {
+  const [host, payee] = await Promise.all(['Host', 'Payee'].map(createUser))
+  await ok(admin.from('profiles').update({ gcash: '0917 000 1111' }).eq('id', payee.id))
+  const bill = await createBill(host)
+  const [hostClient, payeeClient] = await Promise.all([host, payee].map(signedInClient))
+  const add = (extra) => hostClient.from('bill_members')
+    .insert({ bill_id: bill.id, user_id: payee.id, role: 'member', member_type: 'registered', ...extra })
+  expect((await add({ shares_pay: true })).error?.code).toBe('42501')
+  await ok(add())
+  expect((await hostClient.from('expenses')
+    .insert({ bill_id: bill.id, name: 'x', amount: 1, paid_by: payee.id, created_by: payee.id })).error?.code).toBe('42501')
+  await ok(save(hostClient, bill, expenseBy(payee.id, { [host.id]: 5 })))
+  const seen = async () => (await ok(hostClient.rpc('get_bill', { p_bill: bill.id }))).members.find((m) => m.user_id === payee.id).pay
+  expect(await seen()).toBeNull()
+  await ok(hostClient.rpc('share_pay', { p_bill: bill.id })) // only ever shares the caller's own
+  expect(await seen()).toBeNull()
+  await ok(payeeClient.rpc('share_pay', { p_bill: bill.id }))
+  expect((await seen()).gcash).toBe('0917 000 1111')
+})
+
+test('saving a new expense again after a lost reply does not add it twice', async () => {
+  const [host, other] = await Promise.all(['Host', 'Other'].map(createUser))
+  const bill = await createBill(host, [other])
+  const [client, otherClient] = await Promise.all([host, other].map(signedInClient))
+  const expense = { ...expenseBy(host.id, { [other.id]: 5 }), id: crypto.randomUUID() }
+  await Promise.all([1, 2, 3].map(() => ok(save(client, bill, expense))))
+  expect((await save(otherClient, bill, { ...expense, name: 'Taken over' })).error).not.toBeNull()
+  const saved = await ok(admin.from('expenses').select('id, name').eq('bill_id', bill.id))
+  expect(saved).toEqual([{ id: expense.id, name: expense.name }])
+})
+
+test('copying a guest link does not count as the guest opening the bill', async () => {
+  const host = await createUser('Host')
+  const bill = await createBill(host)
+  const client = await signedInClient(host)
+  await ok(client.rpc('add_guest', { p_bill: bill.id, p_first_name: 'Ben' }))
+  const guest = async () => (await ok(client.rpc('get_bill', { p_bill: bill.id }))).members.find((m) => m.guest_id)
+  const { token } = await ok(client.rpc('guest_link', { p_member: (await guest()).id }))
+  expect((await guest()).opened).toBe(false)
+  await ok(publicClient().rpc('open_guest_link', { p_token: token }))
+  expect((await guest()).opened).toBe(true)
+  expect((await ok(client.rpc('check_invite', { p_code: bill.code }))).guests).toEqual([])
 })

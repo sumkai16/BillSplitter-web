@@ -230,3 +230,18 @@ test('a guest leaves and can no longer open the bill', async ({ page }) => {
   await page.goto(`/bills/${bill.id}`)
   await expect(page).toHaveURL(/\/login/)
 })
+
+test('a weak signal does not throw anybody off the bill they are looking at', async ({ page }) => {
+  const host = await createUser('Host')
+  const bill = await createBill(host)
+  await login(page, host)
+  await page.goto(`/bills/${bill.id}`)
+  await expect(page.getByRole('heading', { name: 'No expenses yet' })).toBeVisible()
+  await page.route('**/rpc/get_bill', (route) => route.abort())
+  const failed = page.waitForEvent('requestfailed')
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await failed
+  await page.waitForTimeout(300)
+  await expect(page).toHaveURL(new RegExp(bill.id))
+  await expect(page.getByRole('heading', { name: 'No expenses yet' })).toBeVisible()
+})

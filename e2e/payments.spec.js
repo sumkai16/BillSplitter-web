@@ -7,7 +7,7 @@ const setPay = (user, details) => ok(admin.from('profiles').update(details).eq('
 async function addDebt(bill, payerId, debts) {
   const amount = Object.values(debts).reduce((a, b) => a + b, 0)
   const expense = await ok(admin.from('expenses')
-    .insert({ bill_id: bill.id, name: 'Villa', amount, paid_by: payerId }).select().single())
+    .insert({ bill_id: bill.id, name: 'Villa', amount, paid_by: payerId, created_by: bill.host_id }).select().single())
   await ok(admin.from('expense_splits').insert(
     Object.entries(debts).map(([user_id, owed]) => ({ expense_id: expense.id, user_id, amount: owed }))))
 }
@@ -174,4 +174,16 @@ test('the summary says who pays whom, and when all is settled', async ({ page })
   await expect(page.getByText('All balances are settled!')).toBeVisible()
   await share.click()
   await expect.poll(() => copied(page)).toContain('All settled')
+})
+
+test('someone added by the host can choose to show their payment details', async ({ page }) => {
+  const [host, payee] = await Promise.all([createUser('Host'), createUser('Payee')])
+  await setPay(payee, { gcash: '0917 000 1111' })
+  const bill = await createBill(host, [payee])
+  await addDebt(bill, payee.id, { [host.id]: 50 })
+  await login(page, payee)
+  await openBalances(page, bill)
+  await page.getByRole('button', { name: 'Show my details' }).click()
+  await expect(page.getByText('can now see them')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show my details' })).toHaveCount(0)
 })

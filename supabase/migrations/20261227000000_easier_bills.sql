@@ -215,7 +215,10 @@ alter table public.expenses add constraint expenses_split_type_check
 -- details is only for 'items': what was ordered, by whom, and the service charge and tip.
 alter table public.expenses
   add column created_by uuid default auth.uid(),
-  add column details jsonb check (length(details::text) <= 60000);
+  add column details jsonb check (length(details::text) <= 60000),
+  add constraint expenses_sane check (amount < 'NaN' and length(category) <= 40
+    and expense_date between '2000-01-01' and '2100-01-01');
+alter table public.expense_splits add constraint expense_splits_sane check (amount < 'NaN');
 -- Expenses on archived bills are normally locked.
 alter table public.expenses disable trigger check_expense;
 update public.expenses e set created_by = b.host_id from public.bills b where b.id = e.bill_id;
@@ -243,9 +246,17 @@ begin
     raise exception 'This bill is archived';
   end if;
   if coalesce(v_name, '') = '' then raise exception 'Expense name is required'; end if;
-  if v_amount is null or v_amount <= 0 then raise exception 'Enter a valid amount'; end if;
+  if v_amount is null or v_amount not between 0.01 and 9999999999.99 then
+    raise exception 'Enter a valid amount';
+  end if;
+  if (p_expense ->> 'expense_date')::date not between '2000-01-01' and '2100-01-01' then
+    raise exception 'Enter a valid date';
+  end if;
+  if v_type = 'items' and jsonb_typeof(p_expense -> 'details' -> 'items') is distinct from 'array' then
+    raise exception 'Add at least one item';
+  end if;
   if v_splits is null or jsonb_typeof(v_splits) <> 'array' or jsonb_array_length(v_splits) = 0
-     or (select count(distinct s ->> 'user_id') <> count(*) from jsonb_array_elements(v_splits) s)
+     or (select count(distinct (s ->> 'user_id')::uuid) <> count(*) from jsonb_array_elements(v_splits) s)
      or (select sum(round((s ->> 'amount')::numeric, 2)) from jsonb_array_elements(v_splits) s)
         is distinct from v_amount then
     raise exception 'The split must add up to the total';
@@ -378,6 +389,10 @@ begin
   if p_image is null then
     delete from public.receipts where expense_id = p_expense;
   else
+    if (select count(*) from public.receipts r join public.expenses x on x.id = r.expense_id
+        where x.bill_id = e.bill_id and x.id <> e.id) >= 50 then
+      raise exception 'This bill already has 50 photos, which is the most it can hold.';
+    end if;
     insert into public.receipts (expense_id, image) values (p_expense, p_image)
     on conflict (expense_id) do update set image = excluded.image;
   end if;
@@ -390,14 +405,73 @@ alter table public.profiles
   add column pay_qr public.small_image;
 grant update (gcash, maya, pay_qr) on public.profiles to authenticated;
 
+-- Anybody can be added to a bill and be written into a debt without agreeing to it. So
+-- being on a bill does not show your payment details there. Hosting it, joining it with
+-- the code, adding an expense to it or pressing "Show my details" does.
+alter table public.bill_members add column shares_pay boolean not null default false;
+-- By column, so that a host cannot set shares_pay for others or sign expenses as them.
+revoke insert on public.bill_members, public.expenses from anon, authenticated;
+grant insert (bill_id, user_id, role, member_type) on public.bill_members to authenticated;
+grant insert (bill_id, name, amount, paid_by, split_type, category, expense_date, notes)
+  on public.expenses to authenticated;
+
+create function public.share_pay(p_bill uuid) returns void
+language sql security definer set search_path = '' as $$
+  update public.bill_members set shares_pay = true
+  where bill_id = p_bill and user_id = (select auth.uid())
+$$;
+
+-- As before, but joining with the code also shares payment details.
+create or replace function public.join_bill(p_code text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  b public.bills := public.bill_for_code(p_code);
+  me uuid := auth.uid();
+begin
+  if me is null then raise exception 'Sign in to join this bill'; end if;
+  -- Taken before the check, so a double click cannot add the same person twice.
+  perform 1 from public.bills where id = b.id for update;
+  if not public.is_bill_member(b.id) then
+    insert into public.bill_members (bill_id, user_id, role, member_type)
+    values (b.id, me, 'member', 'registered');
+  end if;
+  perform public.share_pay(b.id);
+  return b.id;
+end $$;
+
+-- Internal: whether someone agreed to show their payment details on a bill.
+create function public.pay_shared(p_bill uuid, p_person uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.bill_members m
+    where m.bill_id = p_bill and m.user_id = p_person and (m.role = 'host' or m.shares_pay
+      or exists (select 1 from public.expenses e
+                 where e.bill_id = p_bill and e.created_by = p_person)))
+$$;
+
 -- Internal: payment details are for their owner, and for someone who owes money on the
--- bill to a person who is owed.
+-- bill to a person who is owed and shares them. Only expenses added by that person or the
+-- host count, so nobody can look by making up a debt.
 create function public.can_see_pay(p_bill uuid, p_viewer uuid, p_person uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select p_viewer = p_person or (
-    exists (select 1 from public.bill_net(p_bill) where person = p_viewer and net < 0)
-    and exists (select 1 from public.bill_net(p_bill) where person = p_person and net > 0)
-    and exists (select 1 from public.bill_members where bill_id = p_bill and user_id = p_person))
+  with trusted as (
+    select e.id, e.paid_by, e.amount
+    from public.expenses e join public.bills b on b.id = e.bill_id
+    where b.id = p_bill and e.created_by in (p_person, b.host_id)
+  ), net as (
+    select x.person, sum(x.amount) as total from (
+      select paid_by as person, amount from trusted
+      union all
+      select s.user_id, -s.amount from public.expense_splits s join trusted t on t.id = s.expense_id
+      union all
+      select from_id, amount from public.payments where bill_id = p_bill
+      union all
+      select to_id, -amount from public.payments where bill_id = p_bill
+    ) x group by x.person
+  )
+  select p_viewer = p_person or (public.pay_shared(p_bill, p_person)
+    and exists (select 1 from net where person = p_viewer and total < 0)
+    and exists (select 1 from net where person = p_person and total > 0))
 $$;
 
 create function public.get_pay_qr(p_bill uuid, p_person uuid, p_token text default null) returns text
@@ -432,6 +506,7 @@ begin
         'id', m.id, 'role', m.role, 'member_type', m.member_type,
         'user_id', m.user_id, 'guest_id', m.guest_id, 'joined_at', m.created_at,
         'opened', m.user_id is not null or public.guest_opened(m.id),
+        'shares_pay', case when m.user_id = v_viewer then public.pay_shared(p_bill, m.user_id) end,
         'pay', case when p.id is not null and (p.gcash <> '' or p.maya <> '' or p.pay_qr is not null)
             and public.can_see_pay(p_bill, v_viewer, p.id)
           then jsonb_build_object('gcash', p.gcash, 'maya', p.maya, 'has_qr', p.pay_qr is not null) end,
@@ -527,6 +602,7 @@ begin
     raise exception 'You are part of expenses on this bill, so you cannot leave it.';
   end if;
   delete from public.bill_members where bill_id = p_bill and me in (user_id, guest_id);
+  delete from public.guests where id = me;
 end $$;
 
 create function public.delete_bill(p_bill uuid) returns void
@@ -545,7 +621,7 @@ end $$;
 -- ---------------------------------------------------------------- who may call what
 revoke execute on all functions in schema public from public;
 revoke execute on function public.bill_viewer(uuid, text), public.new_guest_session(uuid, boolean),
-  public.guest_opened(uuid), public.open_guest_link(text),
+  public.guest_opened(uuid), public.pay_shared(uuid, uuid), public.share_pay(uuid), public.open_guest_link(text),
   public.check_new_guest_name(uuid, text, text), public.can_see_pay(uuid, uuid, uuid),
   public.join_by_name(text, text, text, uuid), public.guest_link(uuid),
   public.save_expense(uuid, jsonb, uuid, text), public.delete_expense(uuid, text),
@@ -557,5 +633,5 @@ grant execute on function public.join_by_name(text, text, text, uuid), public.op
   public.save_expense(uuid, jsonb, uuid, text), public.delete_expense(uuid, text),
   public.get_receipt(uuid, text), public.set_receipt(uuid, text, text),
   public.get_pay_qr(uuid, uuid, text), public.leave_bill(uuid, text) to anon, authenticated;
-grant execute on function public.guest_link(uuid), public.include_member(uuid),
+grant execute on function public.share_pay(uuid), public.guest_link(uuid), public.include_member(uuid),
   public.recent_people(uuid), public.copy_bill(uuid, text), public.delete_bill(uuid) to authenticated;
