@@ -4,7 +4,7 @@ import { formatMoney } from "../../lib/format";
 import { personKey, personName } from "../../lib/people";
 
 /** One "who pays whom" row. The viewer's own rows stand out and carry the actions. */
-export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchived, disabled, onMarkPaid, onRemind, onShowQr }) {
+export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchived, disabled, onRecordPayment, onRemind, onShowQr }) {
   const { from, to, amount } = settlement;
   const isDebt = personKey(from) === viewerId;
   const isCredit = personKey(to) === viewerId;
@@ -29,7 +29,7 @@ export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchi
             )}
           </p>
         </div>
-        {(isCredit || onMarkPaid) && (
+        {(isCredit || onRecordPayment) && (
           <div className="flex shrink-0 flex-wrap gap-2">
             {isCredit && (
               <button
@@ -41,9 +41,9 @@ export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchi
                 Remind
               </button>
             )}
-            {onMarkPaid && (
+            {onRecordPayment && (
               <button
-                onClick={onMarkPaid}
+                onClick={onRecordPayment}
                 disabled={disabled}
                 className={`min-h-11 flex-1 whitespace-nowrap rounded-xl px-4 text-sm font-semibold transition disabled:opacity-60 ${
                   isDebt || isCredit
@@ -51,15 +51,15 @@ export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchi
                     : "border border-slate-600 text-white hover:border-slate-400 hover:bg-slate-800"
                 }`}
               >
-                Mark as paid
+                Record payment
               </button>
             )}
           </div>
         )}
       </div>
       {isDebt && to.pay && <PayDetails pay={to.pay} onShowQr={onShowQr} />}
-      {isDebt && !onMarkPaid && !isArchived && (
-        <p className="mt-3 text-xs text-slate-400">Already paid? Ask the host to mark it as paid.</p>
+      {isDebt && !onRecordPayment && !isArchived && (
+        <p className="mt-3 text-xs text-slate-400">Already paid? Ask the host to record it.</p>
       )}
     </li>
   );

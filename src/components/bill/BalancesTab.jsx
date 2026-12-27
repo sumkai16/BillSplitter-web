@@ -11,7 +11,7 @@ import { formatDate, formatMoney } from "../../lib/format";
 import { firstNameOf, personKey, personName } from "../../lib/people";
 import { reminderText, shareOrCopy, summaryText } from "../../lib/share";
 import { supabase } from "../../lib/supabase";
-import { splitByViewer, totalPaid } from "../../utils/settlement";
+import { payeesFor, splitByViewer, totalPaid } from "../../utils/settlement";
 
 /** Who should pay whom, everyone's balance, and the payments made so far. */
 export default function BalancesTab({
@@ -19,7 +19,7 @@ export default function BalancesTab({
   viewerId, userId, guestToken, isHost, isArchived, refresh,
 }) {
   const [savingPayment, setSavingPayment] = useState(false);
-  const [paying, setPaying] = useState(null); // the settlement being marked as paid
+  const [paying, setPaying] = useState(null); // what the open payment form is about
   const [showingQr, setShowingQr] = useState(null); // the settlement whose QR code is open
 
   const memberById = (id) => members.find((m) => personKey(m) === id);
@@ -48,13 +48,20 @@ export default function BalancesTab({
     return error;
   };
 
-  const markPaid = async (amount) => {
-    const left = paying.amount - amount;
+  // Kept as it was when the form opened, so a refresh behind it cannot change the choices.
+  const openPayment = ({ from, to }) => {
+    const fromId = personKey(from);
+    const { debt, payees } = payeesFor(balances, settlements, fromId);
+    setPaying({ from, to, debt, payees: payees.filter((p) => canMarkPayment(fromId, p.key)) });
+  };
+
+  const recordPayment = async (toId, amount) => {
+    const left = Math.round((paying.debt - amount) * 100) / 100;
     const error = await savePayment(
       supabase.rpc("record_payment", {
-        p_bill: bill.id, p_from: personKey(paying.from), p_to: personKey(paying.to), p_amount: amount,
+        p_bill: bill.id, p_from: personKey(paying.from), p_to: toId, p_amount: amount,
       }),
-      left >= 0.01 ? `Payment saved. ${formatMoney(left)} left.` : "Marked as paid",
+      left > 0 ? `Payment saved. ${formatMoney(left)} left.` : "Marked as paid",
     );
     // P0001 means the balances changed, so the open form is out of date too.
     if (!error || error.code === "P0001") setPaying(null);
@@ -94,7 +101,7 @@ export default function BalancesTab({
         paidSoFar={totalPaid(payments, from, to)}
         isArchived={isArchived}
         disabled={savingPayment}
-        onMarkPaid={canMarkPayment(from, to) ? () => setPaying(s) : undefined}
+        onRecordPayment={canMarkPayment(from, to) ? () => openPayment(s) : undefined}
         onRemind={() => remind(s)}
         onShowQr={() => setShowingQr(s)}
       />
@@ -207,7 +214,14 @@ export default function BalancesTab({
 
       <AnimatePresence>
         {paying && (
-          <PayAmountModal key="amount" settlement={paying} saving={savingPayment} onSave={markPaid} onClose={() => setPaying(null)} />
+          <PayAmountModal
+            key="amount"
+            {...paying}
+            viewerId={viewerId}
+            saving={savingPayment}
+            onSave={recordPayment}
+            onClose={() => setPaying(null)}
+          />
         )}
         {showingQr && (
           <PayQrModal

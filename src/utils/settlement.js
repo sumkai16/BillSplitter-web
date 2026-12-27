@@ -111,6 +111,22 @@ export function splitByViewer(settlements, viewerId) {
   return { mine: settlements.filter(isMine), others: settlements.filter((s) => !isMine(s)) };
 }
 
+/**
+ * Everyone a person could have paid, not only the people the app suggests.
+ * `full` is what the app suggests paying them, `max` is the most the database accepts.
+ */
+export function payeesFor(balances, settlements, fromId) {
+  const debt = Math.max(0, -(balances.find((b) => b.key === fromId)?.net ?? 0));
+  const payees = balances
+    .filter((b) => b.net >= 0.01)
+    .map(({ key, member, net }) => {
+      const max = Math.min(debt, net);
+      const suggested = settlements.find((s) => personKey(s.from) === fromId && personKey(s.to) === key);
+      return { key, member, max, full: suggested?.amount ?? max };
+    });
+  return { debt, payees };
+}
+
 /** How much one person has already paid another on this bill. */
 export const totalPaid = (payments, fromId, toId) =>
   payments

@@ -17,8 +17,8 @@ test('the person who owes sees it first, marks it paid, and can undo', async ({ 
   await expect(page.getByRole('heading', { name: 'You owe Ana ₱1,050.00' })).toBeVisible()
 
   await page.getByRole('button', { name: 'Settle up' }).click()
-  await page.getByRole('button', { name: 'Mark as paid' }).click()
-  await page.getByRole('button', { name: 'Save payment' }).click() // the full amount is filled in
+  await page.getByRole('button', { name: 'Record payment' }).click()
+  await page.getByRole('button', { name: 'Save payment' }).click() // paid in full is the default
   await expect(page.getByRole('heading', { name: "You're all settled up" })).toBeVisible()
   await expect(page.getByText('Ben User paid Ana User')).toBeVisible()
   await page.reload()
@@ -52,7 +52,7 @@ test('a guest sees what they owe but cannot mark it', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'You owe Ana ₱80.00' })).toBeVisible()
   await page.getByRole('button', { name: 'Settle up' }).click()
   await expect(page.getByText('How to Settle Up')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Mark as paid' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Record payment' })).toHaveCount(0)
 })
 
 test('the share link opens the join page with the code filled in', async ({ page, context }) => {
