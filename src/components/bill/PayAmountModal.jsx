@@ -1,5 +1,6 @@
 import { useState } from "react";
 import ModalShell from "../ModalShell";
+import SentFrom from "./SentFrom";
 import { Field, INPUT, ModalHeader, SegmentedControl } from "./ui";
 import { formatMoney } from "../../lib/format";
 import { personKey, personName } from "../../lib/people";
@@ -9,11 +10,14 @@ const MODES = [
   { value: "partial", label: "Paid partially" },
 ];
 
-/** Records a payment: who was paid, and whether it was all of the debt or a part. */
-export default function PayAmountModal({ from, to, debt, payees, viewerId, saving, onSave, onClose }) {
+/** Records a payment: who was paid, all of the debt or a part, and from whose account. */
+export default function PayAmountModal({ from, to, debt, payees, senders, covering, viewerId, saving, onSave, onClose }) {
   const [payeeKey, setPayeeKey] = useState(personKey(to));
   const [mode, setMode] = useState("full");
   const [value, setValue] = useState("");
+  // Someone else's account that sent the money: { id, method, owed }. owed = not paid back yet.
+  const startVia = covering ? { id: viewerId, method: "maya", owed: true } : null;
+  const [via, setVia] = useState(startVia);
   const [error, setError] = useState("");
 
   const nameOf = (person) => (personKey(person) === viewerId ? "You" : personName(person));
@@ -25,7 +29,7 @@ export default function PayAmountModal({ from, to, debt, payees, viewerId, savin
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    if (isValid) return onSave(payeeKey, amount);
+    if (isValid) return onSave({ toId: payeeKey, amount, via });
     if (!(amount > payee.max)) return setError("Enter an amount above zero.");
     setError(
       payee.max < debt
@@ -36,6 +40,7 @@ export default function PayAmountModal({ from, to, debt, payees, viewerId, savin
 
   let help = "How much was paid?";
   if (isValid) help = left > 0 ? `${formatMoney(left)} will be left to pay.` : "Nothing will be left to pay.";
+  if (isValid && via?.owed) help = ""; // what is owed afterwards is under "Sent from"
 
   return (
     <ModalShell label="Record payment" onClose={onClose}>
@@ -52,6 +57,7 @@ export default function PayAmountModal({ from, to, debt, payees, viewerId, savin
               value={payeeKey}
               onChange={(e) => {
                 setPayeeKey(e.target.value);
+                if (via?.id === e.target.value) setVia(startVia); // nobody sends money to themselves
                 setError("");
               }}
               className={`w-full ${INPUT}`}
@@ -107,6 +113,17 @@ export default function PayAmountModal({ from, to, debt, payees, viewerId, savin
             {error || help}
           </p>
         </div>
+
+        <SentFrom
+          from={from}
+          to={payee.member}
+          amount={isValid ? amount : 0}
+          senders={senders}
+          viewerId={viewerId}
+          covering={covering}
+          via={via}
+          onChange={setVia}
+        />
 
         <button
           type="submit"

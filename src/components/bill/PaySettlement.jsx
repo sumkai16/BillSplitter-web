@@ -1,10 +1,10 @@
 import { Bell } from "lucide-react";
 import PayDetails from "./PayDetails";
 import { formatMoney } from "../../lib/format";
-import { personKey, personName } from "../../lib/people";
+import { firstNameOf, personKey, personName } from "../../lib/people";
 
 /** One "who pays whom" row. The viewer's own rows stand out and carry the actions. */
-export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchived, disabled, onRecordPayment, onRemind, onShowQr }) {
+export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchived, disabled, onRecordPayment, onCover, onRemind, onShowQr }) {
   const { from, to, amount } = settlement;
   const isDebt = personKey(from) === viewerId;
   const isCredit = personKey(to) === viewerId;
@@ -29,7 +29,7 @@ export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchi
             )}
           </p>
         </div>
-        {(isCredit || onRecordPayment) && (
+        {(isCredit || onRecordPayment || onCover) && (
           <div className="flex shrink-0 flex-wrap gap-2">
             {isCredit && (
               <button
@@ -52,6 +52,15 @@ export default function PaySettlement({ settlement, viewerId, paidSoFar, isArchi
                 }`}
               >
                 Record payment
+              </button>
+            )}
+            {onCover && (
+              <button
+                onClick={onCover}
+                disabled={disabled}
+                className="min-h-11 flex-1 whitespace-nowrap rounded-xl border border-slate-600 px-4 text-sm font-semibold text-white transition hover:border-slate-400 hover:bg-slate-800 disabled:opacity-60"
+              >
+                I paid for {firstNameOf(from)}
               </button>
             )}
           </div>

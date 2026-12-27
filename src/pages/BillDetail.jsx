@@ -103,7 +103,7 @@ export default function BillDetail() {
   const totalExpenses = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
 
   const balances = useMemo(() => calculateBalances(members, expenses, payments), [members, expenses, payments]);
-  const settlements = useMemo(() => calculateSettlements(balances), [balances]);
+  const settlements = useMemo(() => calculateSettlements(balances, payments), [balances, payments]);
 
   //  Handlers
 

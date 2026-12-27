@@ -7,7 +7,7 @@ import Avatar from "./Avatar";
 import PayAmountModal from "./PayAmountModal";
 import PayQrModal from "./PayQrModal";
 import PaySettlement from "./PaySettlement";
-import { formatDate, formatMoney } from "../../lib/format";
+import { formatDate, formatMoney, PAY_METHODS } from "../../lib/format";
 import { firstNameOf, personKey, personName } from "../../lib/people";
 import { reminderText, shareOrCopy, summaryText } from "../../lib/share";
 import { supabase } from "../../lib/supabase";
@@ -28,11 +28,12 @@ export default function BalancesTab({
   const isOwed = mine.some((s) => personKey(s.to) === viewerId);
   const sortedBalances = [...balances].sort((a, b) => (b.key === viewerId) - (a.key === viewerId));
 
-  // Same rule as the database: the two people involved, or the host on behalf of a guest.
-  const canMarkPayment = (fromId, toId) =>
+  // Same rule as the database: the people involved, or the host on behalf of a guest.
+  // viaId is whose account sent the money, when it was not the payer's own.
+  const canMarkPayment = (fromId, toId, viaId) =>
     Boolean(userId) && !isArchived &&
-    ([fromId, toId].includes(userId) ||
-      (isHost && members.some((m) => m.guest_id && [fromId, toId].includes(m.guest_id))));
+    ([fromId, toId, viaId].includes(userId) ||
+      (isHost && members.some((m) => m.guest_id && [fromId, toId, viaId].includes(m.guest_id))));
 
   const savePayment = async (request, message) => {
     setSavingPayment(true);
@@ -49,19 +50,36 @@ export default function BalancesTab({
   };
 
   // Kept as it was when the form opened, so a refresh behind it cannot change the choices.
-  const openPayment = ({ from, to }) => {
+  // `covering` is for someone outside the debt, who can only record money from their own
+  // account, or as the host from a guest's.
+  const openPayment = ({ from, to }, covering = false) => {
     const fromId = personKey(from);
     const { debt, payees } = payeesFor(balances, settlements, fromId);
-    setPaying({ from, to, debt, payees: payees.filter((p) => canMarkPayment(fromId, p.key)) });
+    setPaying({
+      from, to, debt, covering,
+      payees: payees
+        .filter((p) => (covering ? p.key !== viewerId : canMarkPayment(fromId, p.key)))
+        .map((p) => ({ ...p, alreadyPaid: totalPaid(payments, fromId, p.key) })),
+      senders: members.filter((m) =>
+        covering ? canMarkPayment(fromId, personKey(to), personKey(m)) : personKey(m) !== fromId),
+    });
   };
 
-  const recordPayment = async (toId, amount) => {
+  const recordPayment = async ({ toId, amount, via }) => {
     const left = Math.round((paying.debt - amount) * 100) / 100;
+    let message = left > 0 ? `Payment saved. ${formatMoney(left)} left.` : "Marked as paid";
+    if (via?.owed) {
+      const payer = personKey(paying.from) === viewerId ? "You now owe" : `${firstNameOf(paying.from)} now owes`;
+      const sender = via.id === viewerId ? "you" : firstNameOf(memberById(via.id));
+      message = `Payment saved. ${payer} ${sender} ${formatMoney(amount)}.`;
+    }
     const error = await savePayment(
       supabase.rpc("record_payment", {
         p_bill: bill.id, p_from: personKey(paying.from), p_to: toId, p_amount: amount,
+        p_already_paid: paying.payees.find((p) => p.key === toId).alreadyPaid,
+        ...(via && { p_via: via.id, p_via_method: via.method, p_via_owed: via.owed }),
       }),
-      left > 0 ? `Payment saved. ${formatMoney(left)} left.` : "Marked as paid",
+      message,
     );
     // P0001 means the balances changed, so the open form is out of date too.
     if (!error || error.code === "P0001") setPaying(null);
@@ -102,6 +120,7 @@ export default function BalancesTab({
         isArchived={isArchived}
         disabled={savingPayment}
         onRecordPayment={canMarkPayment(from, to) ? () => openPayment(s) : undefined}
+        onCover={!canMarkPayment(from, to) && canMarkPayment(from, to, viewerId) ? () => openPayment(s, true) : undefined}
         onRemind={() => remind(s)}
         onShowQr={() => setShowingQr(s)}
       />
@@ -194,10 +213,14 @@ export default function BalancesTab({
                   <p className="text-slate-200 [overflow-wrap:anywhere]">
                     {personName(memberById(payment.from_id))} paid {personName(memberById(payment.to_id))}{" "}
                     <strong className="text-white">{formatMoney(payment.amount)}</strong>
+                    {payment.via_id && ` using ${personName(memberById(payment.via_id))}'s ${PAY_METHODS[payment.via_method]}`}
                   </p>
-                  <p className="mt-0.5 text-xs text-slate-400">{formatDate(payment.created_at)}</p>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    {formatDate(payment.created_at)}
+                    {payment.via_owed && ` · Covered by ${firstNameOf(memberById(payment.via_id))}`}
+                  </p>
                 </div>
-                {canMarkPayment(payment.from_id, payment.to_id) && (
+                {canMarkPayment(payment.from_id, payment.to_id, payment.via_id) && (
                   <button
                     onClick={() => undoPayment(payment)}
                     disabled={savingPayment}

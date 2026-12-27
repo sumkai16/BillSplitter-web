@@ -10,3 +10,6 @@ export const formatDate = (value) => {
   const date = new Date(value);
   return (date.getFullYear() === new Date().getFullYear() ? DAY : DATE).format(date);
 };
+
+/** How money was sent, as in "using Axcee's Maya". */
+export const PAY_METHODS = { maya: "Maya", gcash: "GCash", bank: "bank account", cash: "cash" };
